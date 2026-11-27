@@ -11,6 +11,7 @@ import {
 import { AuthProvider, useAuth } from '../context/AuthContext';
 import { StoreProvider } from '../context/StoreContext';
 import { CartProvider } from '../context/CartContext';
+import SubscriptionRequiredModal from '../components/SubscriptionRequiredModal';
 
 const Home = React.lazy(() => import('../pages/Home'));
 const Portfolio = React.lazy(() => import('../pages/Portfolio'));
@@ -37,7 +38,7 @@ const WhatsappWidget = React.lazy(() => import('../components/WhatsappWidget'));
 const PlanSelection = React.lazy(() => import('../pages/PlanSelection'));
 
 const ProtectedOwnerRoute = ({ children }) => {
-  const { user, loading } = useAuth();
+  const { user, loading, logout } = useAuth();
 
   if (loading) {
     return (
@@ -52,6 +53,36 @@ const ProtectedOwnerRoute = ({ children }) => {
 
   if (!user) {
     return <Navigate to="/login" replace />;
+  }
+
+  const isPrivileged = Boolean(
+    user?.subscription_bypass ||
+    (user?.email && user.email.toLowerCase().trim() === 'emvithaofficial@gmail.com') ||
+    user?.role === 'admin' ||
+    user?.email === 'admin@gmail.com' ||
+    user?.email === 'admin@toastkart.local'
+  );
+
+  const hasActiveSub = Boolean(
+    isPrivileged ||
+    user?.has_active_subscription ||
+    user?.subscription_summary?.has_access ||
+    user?.active_subscription ||
+    user?.activeSubscription
+  );
+
+  if (!hasActiveSub) {
+    return (
+      <>
+        {children}
+        <SubscriptionRequiredModal
+          onLogout={async () => {
+            await logout();
+            window.location.href = '/login';
+          }}
+        />
+      </>
+    );
   }
 
   return children;

@@ -22,7 +22,6 @@ export default function Home() {
   const [cartCount, setCartCount] = useState(2);
   const [newsletterEmail, setNewsletterEmail] = useState("");
   const [newsletterSuccess, setNewsletterSuccess] = useState(false);
-  const [isYearly, setIsYearly] = useState(false);
 
   const handleAddToCart = (e, prod) => {
     e.stopPropagation();
@@ -56,9 +55,29 @@ export default function Home() {
             <a href="#contact" className="goslot-nav-link">Contact Us</a>
           </nav>
 
-          <div className="d-flex align-items-center gap-3">
-            <button onClick={() => navigate("/login")} className="d-none d-md-flex goslot-btn goslot-btn-primary py-1.5 px-4 fs-8 fw-bold">
+          <div className="d-flex align-items-center gap-2">
+            <button
+              onClick={() => navigate("/login")}
+              className="d-none d-md-flex goslot-btn goslot-btn-primary fw-bold"
+              style={{
+                padding: "7px 16px",
+                fontSize: "0.82rem",
+              }}
+            >
               Login
+            </button>
+            <button
+              onClick={() => navigate("/register")}
+              className="d-none d-md-flex goslot-btn fw-bold text-white border-0"
+              style={{
+                padding: "7px 16px",
+                fontSize: "0.82rem",
+                background: "linear-gradient(135deg, #ff5a1f 0%, #e64a19 100%)",
+                borderRadius: "9999px",
+                boxShadow: "0 4px 12px rgba(255, 90, 31, 0.25)",
+              }}
+            >
+              Start 3 Days Free Trial
             </button>
 
             <button className="d-lg-none btn btn-light border-0 p-1 bg-transparent text-dark shadow-none" onClick={() => setIsMobileMenuOpen(!isMobileMenuOpen)}>
@@ -79,6 +98,14 @@ export default function Home() {
               <a href="#contact" className="goslot-nav-link fs-5" onClick={() => setIsMobileMenuOpen(false)}>Contact Us</a>
               <div className="border-top my-2"></div>
               <a href="/login" className="goslot-nav-link fs-5 text-primary" onClick={() => setIsMobileMenuOpen(false)}>Login</a>
+              <a
+                href="/register"
+                className="btn fw-bold text-white rounded-pill py-2 px-4 mx-auto"
+                style={{ background: "linear-gradient(135deg, #ff5a1f 0%, #e64a19 100%)" }}
+                onClick={() => setIsMobileMenuOpen(false)}
+              >
+                Start 3 Days Free Trial
+              </a>
             </nav>
           </div>
         )}

@@ -40,25 +40,28 @@ export default function PlanSelection() {
     if (!loading) {
       if (!user) {
         navigate('/login', { replace: true });
-      } else if (
-        user.subscription_bypass ||
-        (user.email && user.email.toLowerCase().trim() === 'emvithaofficial@gmail.com') ||
-        user.role === 'admin' ||
-        user.email === 'admin@gmail.com' ||
-        user.has_active_subscription ||
-        user.active_subscription ||
-        user.activeSubscription
-      ) {
+      } else {
         const searchParams = new URLSearchParams(window.location.search);
         const redirect = searchParams.get('redirect');
-        if (redirect === 'create-store') {
-          navigate('/owner/dashboard?action=create-store', { replace: true });
-        } else if (redirect === 'categories') {
-          navigate('/owner/dashboard?action=categories', { replace: true });
-        } else if (redirect === 'ai-builder') {
-          navigate('/owner/dashboard?action=ai-builder', { replace: true });
-        } else {
-          navigate('/owner/dashboard', { replace: true });
+        const isTrial = Boolean(user?.subscription_summary?.is_trial);
+        const isPaidActive = Boolean(
+          user?.subscription_summary?.is_paid_active ||
+          user.subscription_bypass ||
+          (user.email && user.email.toLowerCase().trim() === 'emvithaofficial@gmail.com') ||
+          user.role === 'admin' ||
+          user.email === 'admin@gmail.com'
+        );
+
+        if (isPaidActive && !isTrial && redirect !== 'dashboard') {
+          if (redirect === 'create-store') {
+            navigate('/owner/dashboard?action=create-store', { replace: true });
+          } else if (redirect === 'categories') {
+            navigate('/owner/dashboard?action=categories', { replace: true });
+          } else if (redirect === 'ai-builder') {
+            navigate('/owner/dashboard?action=ai-builder', { replace: true });
+          } else {
+            navigate('/owner/dashboard', { replace: true });
+          }
         }
       }
     }
@@ -98,11 +101,20 @@ export default function PlanSelection() {
   }, []);
 
   // ------------------------------------------------------------
-  // PLAN STATE
+  // PLAN STATE (Monthly Billing Only)
   // ------------------------------------------------------------
   const [selectedPlanModal, setSelectedPlanModal] = useState(null);
   const [enableAutoPay, setEnableAutoPay] = useState(false);
-  const [billingCycle, setBillingCycle] = useState('yearly');
+  const billingCycle = 'monthly';
+
+  useEffect(() => {
+    if (!isRazorpayLoaded) return;
+    const searchParams = new URLSearchParams(window.location.search);
+    const planParam = searchParams.get('plan');
+    if (planParam && ['basic', 'growth', 'pro'].includes(planParam.toLowerCase())) {
+      setSelectedPlanModal(planParam.toLowerCase());
+    }
+  }, [isRazorpayLoaded]);
 
   // ------------------------------------------------------------
   // SELECT PLAN
@@ -118,7 +130,6 @@ export default function PlanSelection() {
     setError('');
     setSelectedPlanModal(planId);
     setEnableAutoPay(false);
-    setBillingCycle('yearly');
   };
 
   // ------------------------------------------------------------
@@ -858,9 +869,9 @@ export default function PlanSelection() {
               <span className="currency">
                 ₹
               </span>
-              7,999
+              799
               <span className="period">
-                /year
+                /month
               </span>
             </div>
 
@@ -941,10 +952,10 @@ export default function PlanSelection() {
                 ₹
               </span>
 
-              9,999
+              999
 
               <span className="period">
-                /year
+                /month
               </span>
 
             </div>
@@ -1032,10 +1043,10 @@ export default function PlanSelection() {
                 ₹
               </span>
 
-              19,999
+              1,999
 
               <span className="period">
-                /year
+                /month
               </span>
 
             </div>
@@ -1259,52 +1270,18 @@ export default function PlanSelection() {
                 }}
               >
                 ₹
-                {billingCycle === 'monthly'
-                  ? selectedPlanModal === 'basic'
-                    ? 799
-                    : selectedPlanModal === 'growth'
-                      ? 999
-                      : '1,999'
-                  : selectedPlanModal === 'basic'
-                    ? '7,999'
-                    : selectedPlanModal === 'growth'
-                      ? '9,999'
-                      : '19,999'}
+                {selectedPlanModal === 'basic'
+                  ? '799'
+                  : selectedPlanModal === 'growth'
+                    ? '999'
+                    : '1,999'}
               </div>
 
               <div className="text-muted">
-                / {billingCycle === 'monthly' ? 'month' : 'year'}
+                / month
               </div>
 
             </div>
-
-            {/* <div className="mb-3">
-
-              <label className="fw-semibold mb-2">
-                Billing Cycle
-              </label>
-
-              <select
-                className="form-select"
-                value={billingCycle}
-                onChange={(e) =>
-                  setBillingCycle(
-                    e.target.value
-                  )
-                }
-              >
-
-                <option value="monthly">
-                  Monthly
-                </option>
-
-                <option value="yearly">
-                  Yearly
-                </option>
-
-              </select>
-
-            </div> */}
 
             <div className="mb-4">
 
@@ -1331,11 +1308,7 @@ export default function PlanSelection() {
 
                 {enableAutoPay && (
                   <p className="fs-7 text-muted mt-2 mb-0 ms-2">
-                    Your subscription will
-                    automatically renew{' '}
-                    {billingCycle === 'monthly'
-                      ? 'monthly'
-                      : 'yearly'}.
+                    Your subscription will automatically renew monthly.
                   </p>
                 )}
 

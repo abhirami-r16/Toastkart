@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\Subscription;
 use App\Models\User;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Hash;
@@ -38,6 +39,7 @@ class AuthController extends Controller
             'role' => $role,
         ]);
 
+        $store = null;
         if ($role === 'owner' && !empty($fields['store_name'])) {
             $storeName = $fields['store_name'];
             $slug = Str::slug($storeName);
@@ -47,14 +49,18 @@ class AuthController extends Controller
                 $slug = $originalSlug . '-' . $count++;
             }
 
-            $user->stores()->create([
+            $store = $user->stores()->create([
                 'name' => $storeName,
                 'owner_name' => $user->name,
                 'slug' => $slug,
                 'description' => $fields['store_description'] ?? '',
-                'currency' => 'USD',
+                'currency' => 'INR',
                 'status' => 'Active',
             ]);
+        }
+
+        if ($role === 'owner') {
+            Subscription::startFreeTrialForUser($user, $store?->id);
         }
 
         $user->load(['stores', 'activeSubscription']);
@@ -167,6 +173,10 @@ class AuthController extends Controller
                 'google_id' => $googleId,
                 'auth_provider' => 'google'
             ]);
+
+            if ($role === 'owner') {
+                Subscription::startFreeTrialForUser($user);
+            }
         }
 
         try {

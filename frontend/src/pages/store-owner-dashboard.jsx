@@ -17,6 +17,8 @@ import AIStoreBuilder from "../components/AIStoreBuilder";
 import MeeshoDropshippingView from "../components/meesho/MeeshoDropshippingView";
 import ShiprocketDashboardView from "../components/shiprocket/ShiprocketDashboardView";
 import { formatINR, parseNumeric } from "../utils/currency";
+import { MONTHLY_PLANS, getPlanById, formatTrialRemaining } from "../utils/plans";
+import SubscriptionRequiredModal from "../components/SubscriptionRequiredModal";
 import "../styles/dashboard-premium.css";
 
 const getSizesForCategory = (productCategory, storeCategory, storeTheme, storeName) => {
@@ -281,9 +283,36 @@ const emptyProductForm = { name: "", sku: "", price: "", compare_price: "", disc
 
 export default function StoreOwnerDashboard() {
   const navigate = useNavigate();
-  const { user, loading } = useAuth();
+  const { user, loading, refreshUser } = useAuth();
 
   const [showPlanRequiredModal, setShowPlanRequiredModal] = useState(false);
+  const [trialTick, setTrialTick] = useState(0);
+
+  const subSummary = user?.subscription_summary || null;
+  const isTrial = Boolean(subSummary?.is_trial);
+  const isPaidActive = Boolean(subSummary?.is_paid_active);
+  const trialRemaining = useMemo(
+    () => (isTrial ? formatTrialRemaining(subSummary?.trial_ends_at) : null),
+    [isTrial, subSummary?.trial_ends_at, trialTick]
+  );
+
+  useEffect(() => {
+    if (!isTrial || !subSummary?.trial_ends_at) return;
+    const interval = setInterval(() => {
+      setTrialTick((t) => t + 1);
+      const rem = formatTrialRemaining(subSummary.trial_ends_at);
+      if (rem.expired && refreshUser) {
+        refreshUser();
+      }
+    }, 60000);
+    return () => clearInterval(interval);
+  }, [isTrial, subSummary?.trial_ends_at, refreshUser]);
+
+  useEffect(() => {
+    if (refreshUser) {
+      refreshUser();
+    }
+  }, []);
 
   const isBypass = Boolean(
     user?.subscription_bypass ||
@@ -1826,7 +1855,13 @@ export default function StoreOwnerDashboard() {
               }}
             >
               <CreditCard size={14} />
-              <span>{hasActiveSub ? (user?.active_subscription?.plan ? user.active_subscription.plan.toUpperCase() + ' Plan' : 'Active Plan') : 'Plan: Inactive'}</span>
+              <span>
+                {isTrial
+                  ? `Free Trial (${trialRemaining?.text || 'Active'})`
+                  : hasActiveSub
+                    ? `${getPlanById(subSummary?.plan || user?.active_subscription?.plan).name} Plan`
+                    : 'Plan: Expired'}
+              </span>
             </button>
             <div className="topbar-search-box d-none d-md-block position-relative">
               <span className="topbar-search-icon" style={{ color: "#6d7175" }}><Search size={14} /></span>
@@ -1850,6 +1885,100 @@ export default function StoreOwnerDashboard() {
 
         {/* MAIN BODY AREA */}
         <main className="p-4 flex-grow-1 overflow-y-auto" style={{ background: "#f1f2f4" }}>
+
+          {/* 3-DAY FREE TRIAL BANNER */}
+          {isTrial && !isPrivileged && trialRemaining && !trialRemaining.expired && (() => {
+            const totalMs = 72 * 3600 * 1000;
+            const remainingMs = Math.max(0, new Date(subSummary.trial_ends_at).getTime() - Date.now());
+            const remainingPct = Math.min(100, Math.max(4, Math.round((remainingMs / totalMs) * 100)));
+            const formatDate = (iso) =>
+              new Date(iso).toLocaleString(undefined, {
+                month: 'short',
+                day: 'numeric',
+                hour: 'numeric',
+                minute: '2-digit',
+              });
+
+            return (
+              <div
+                className="mb-4 rounded-3 bg-white d-flex flex-column flex-lg-row align-items-lg-center justify-content-between gap-3"
+                style={{
+                  padding: "14px 20px",
+                  border: "1px solid #e2e8f0",
+                  borderLeft: "4px solid #ff5a1f",
+                  boxShadow: "0 2px 10px rgba(15, 23, 42, 0.04)",
+                }}
+              >
+                <div className="d-flex align-items-start align-items-sm-center gap-3 flex-grow-1">
+                  <div
+                    className="rounded-3 d-flex align-items-center justify-content-center flex-shrink-0"
+                    style={{
+                      width: 40,
+                      height: 40,
+                      background: "rgba(255, 90, 31, 0.1)",
+                      color: "#ff5a1f",
+                    }}
+                  >
+                    <Clock size={20} />
+                  </div>
+                  <div className="flex-grow-1" style={{ maxWidth: 640 }}>
+                    <div className="d-flex flex-wrap align-items-center gap-2 mb-1">
+                      <span
+                        className="badge rounded-pill text-uppercase"
+                        style={{
+                          background: "rgba(255, 90, 31, 0.12)",
+                          color: "#e64a19",
+                          fontSize: "0.68rem",
+                          fontWeight: 700,
+                          letterSpacing: "0.04em",
+                          padding: "4px 9px",
+                        }}
+                      >
+                        3-Day Free Trial
+                      </span>
+                      <span className="fw-semibold text-dark" style={{ fontSize: "0.92rem" }}>
+                        Your free trial ends in <span style={{ color: "#ff5a1f", fontWeight: 700 }}>{trialRemaining.text}</span>. Subscribe now to continue using Toastkart.
+                      </span>
+                    </div>
+
+                    <div className="d-flex flex-wrap align-items-center gap-3 text-muted" style={{ fontSize: "0.78rem" }}>
+                      {subSummary?.trial_start_at && (
+                        <span>Started: <strong className="text-dark fw-semibold">{formatDate(subSummary.trial_start_at)}</strong></span>
+                      )}
+                      {subSummary?.trial_ends_at && (
+                        <span>Expires: <strong className="text-dark fw-semibold">{formatDate(subSummary.trial_ends_at)}</strong></span>
+                      )}
+                      <div className="d-none d-sm-flex align-items-center gap-2 flex-grow-1" style={{ maxWidth: 160 }}>
+                        <div className="w-100 rounded-pill overflow-hidden" style={{ height: 5, background: "#f1f5f9" }}>
+                          <div
+                            className="h-100 rounded-pill"
+                            style={{ width: `${remainingPct}%`, background: "linear-gradient(90deg, #ff5a1f, #fb923c)" }}
+                          />
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+
+                <div className="d-flex align-items-center gap-2 flex-shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => navigate('/plans?redirect=dashboard')}
+                    className="btn btn-sm px-4 py-2 fw-bold text-white d-flex align-items-center gap-1.5"
+                    style={{
+                      background: "linear-gradient(135deg, #ff5a1f 0%, #e64a19 100%)",
+                      borderRadius: "8px",
+                      border: "none",
+                      fontSize: "0.84rem",
+                      boxShadow: "0 4px 12px rgba(255, 90, 31, 0.25)",
+                    }}
+                  >
+                    <Sparkles size={14} /> Subscribe Now
+                  </button>
+                </div>
+              </div>
+            );
+          })()}
 
           {/* MODULE 1: DASHBOARD OVERVIEW */}
           {active === "dashboard" && (
@@ -3926,14 +4055,22 @@ export default function StoreOwnerDashboard() {
                     <div>
                       <div className="d-flex align-items-center gap-2">
                         <h3 className="fs-6 fw-bold mb-0" style={{ color: "#202223" }}>
-                          {hasActiveSub ? (user?.active_subscription?.plan ? user.active_subscription.plan.toUpperCase() + ' PLAN' : 'Active Subscription') : 'No Active Plan'}
+                          {isTrial
+                            ? '3-Day Free Trial (Basic Plan)'
+                            : hasActiveSub
+                              ? `${getPlanById(subSummary?.plan || user?.active_subscription?.plan).name.toUpperCase()} PLAN — ${getPlanById(subSummary?.plan || user?.active_subscription?.plan).displayPrice}`
+                              : 'No Active Plan'}
                         </h3>
                         <span className="badge rounded-pill px-2.5 py-1 fs-8" style={{ background: hasActiveSub ? "#e8f5e9" : "#fff3e0", color: hasActiveSub ? "#2e7d32" : "#FF5722", fontWeight: 700 }}>
-                          {hasActiveSub ? "Active" : "Inactive"}
+                          {isTrial ? "Free Trial" : hasActiveSub ? "Active" : "Expired"}
                         </span>
                       </div>
                       <p className="fs-8 text-muted mb-0 mt-0.5">
-                        {hasActiveSub ? `Billing cycle: ${user?.active_subscription?.billing_cycle || 'monthly'}` : 'Upgrade to publish products and connect your custom storefront'}
+                        {isTrial && subSummary?.trial_ends_at
+                          ? `Trial ends on ${new Date(subSummary.trial_ends_at).toLocaleString()} (${trialRemaining?.text || ''} remaining)`
+                          : hasActiveSub
+                            ? `Billing cycle: Monthly${subSummary?.subscription_ends_at ? ` • Next renewal: ${new Date(subSummary.subscription_ends_at).toLocaleDateString()}` : ''}`
+                            : 'Upgrade to publish products and connect your custom storefront'}
                       </p>
                     </div>
                   </div>
@@ -3976,17 +4113,13 @@ export default function StoreOwnerDashboard() {
 
               {/* Plans Overview Cards */}
               <div className="row g-3">
-                {[
-                  { name: "Starter", price: "₹499/mo", desc: "For new stores getting started", features: ["1 Storefront", "Up to 50 Products", "Standard Support"] },
-                  { name: "Growth", price: "₹999/mo", desc: "Best for growing direct-to-consumer brands", features: ["3 Storefronts", "Unlimited Products", "AI Store Builder", "Custom Domain"] },
-                  { name: "Enterprise", price: "₹1,999/mo", desc: "Maximum scale & dedicated dropshipping", features: ["Unlimited Stores", "Meesho Auto Sync", "Priority 24/7 Support", "Custom CSS & Themes"] }
-                ].map(p => (
-                  <div key={p.name} className="col-12 col-md-4">
+                {MONTHLY_PLANS.map(p => (
+                  <div key={p.id} className="col-12 col-md-4">
                     <div className="p-4 rounded-3 h-100 d-flex flex-column justify-content-between" style={{ background: "#ffffff", border: "1px solid #dfe3e8", boxShadow: "0 1px 2px rgba(0,0,0,0.05)" }}>
                       <div>
                         <h4 className="fs-6 fw-bold mb-1" style={{ color: "#202223" }}>{p.name}</h4>
-                        <div className="fs-4 font-bold my-2" style={{ color: "#FF5722" }}>{p.price}</div>
-                        <p className="fs-8 text-muted mb-3">{p.desc}</p>
+                        <div className="fs-4 font-bold my-2" style={{ color: "#FF5722" }}>{p.displayPrice}</div>
+                        <p className="fs-8 text-muted mb-3">{p.tagline}</p>
                         <ul className="list-unstyled d-flex flex-column gap-1 fs-8 text-muted">
                           {p.features.map(f => (
                             <li key={f} className="d-flex align-items-center gap-1.5">
@@ -3996,7 +4129,7 @@ export default function StoreOwnerDashboard() {
                         </ul>
                       </div>
                       <button
-                        onClick={() => navigate('/plans?redirect=dashboard')}
+                        onClick={() => navigate(`/plans?redirect=dashboard&plan=${p.id}`)}
                         className="btn btn-sm w-100 mt-3 fw-bold"
                         style={{ background: "#1c2226", color: "#fff", borderRadius: "6px" }}
                       >
@@ -4690,124 +4823,9 @@ export default function StoreOwnerDashboard() {
 
 
 
-      {/* SUBSCRIPTION REQUIRED MODAL */}
-      {showPlanRequiredModal && (
-        <div
-          className="position-fixed top-0 bottom-0 start-0 end-0 d-flex align-items-center justify-content-center p-3"
-          style={{
-            background: "rgba(0, 0, 0, 0.65)",
-            backdropFilter: "blur(3px)",
-            zIndex: 9999,
-          }}
-        >
-          <div
-            className="w-100 position-relative shadow-lg"
-            style={{
-              maxWidth: 480,
-              background: "#373a40",
-              border: "1px solid rgba(255, 255, 255, 0.4)",
-              borderRadius: "14px",
-              padding: "26px 28px",
-              boxShadow: "0 25px 50px -12px rgba(0, 0, 0, 0.7)",
-              color: "#ffffff",
-            }}
-            onClick={(e) => e.stopPropagation()}
-          >
-            {/* Header */}
-            <div className="d-flex align-items-center justify-content-between mb-3">
-              <div className="d-flex align-items-center gap-2">
-                <Sparkles size={22} style={{ color: "#f59e0b" }} />
-                <h3
-                  className="mb-0 fw-bold fs-5"
-                  style={{ color: "#f59e0b", letterSpacing: "0.01em" }}
-                >
-                  Subscription Required
-                </h3>
-              </div>
-              <button
-                type="button"
-                onClick={() => setShowPlanRequiredModal(false)}
-                className="btn btn-sm p-0 border-0 bg-transparent"
-                style={{
-                  color: "#9ca3af",
-                  fontSize: "1.2rem",
-                  lineHeight: 1,
-                  cursor: "pointer",
-                  transition: "color 0.2s",
-                }}
-                onMouseEnter={(e) => (e.currentTarget.style.color = "#ffffff")}
-                onMouseLeave={(e) => (e.currentTarget.style.color = "#9ca3af")}
-                aria-label="Close"
-              >
-                ✕
-              </button>
-            </div>
-
-            {/* Divider Line under header */}
-            <div
-              style={{
-                height: "1px",
-                backgroundColor: "rgba(255, 255, 255, 0.22)",
-                marginBottom: "18px",
-              }}
-            />
-
-            {/* Content Body */}
-            <div className="mb-4" style={{ fontSize: "0.93rem", lineHeight: 1.6, color: "#f3f4f6" }}>
-              <p className="mb-3">
-                To create a store, add collections, or add products, please select a plan and complete the payment for this account.
-              </p>
-              <p className="mb-0">
-                Select a plan to instantly unlock these features and grow your business.
-              </p>
-            </div>
-
-            {/* Actions */}
-            <div className="d-flex align-items-center justify-content-end gap-3 pt-2">
-              <button
-                type="button"
-                onClick={() => setShowPlanRequiredModal(false)}
-                className="btn p-0 border-0 bg-transparent"
-                style={{
-                  color: "#9ca3af",
-                  fontSize: "0.92rem",
-                  fontWeight: "500",
-                  cursor: "pointer",
-                  transition: "color 0.2s",
-                }}
-                onMouseEnter={(e) => (e.currentTarget.style.color = "#ffffff")}
-                onMouseLeave={(e) => (e.currentTarget.style.color = "#9ca3af")}
-              >
-                Cancel
-              </button>
-              <button
-                type="button"
-                onClick={() => navigate('/plans?redirect=dashboard')}
-                className="btn px-4 py-2 border-0 fw-bold"
-                style={{
-                  background: "linear-gradient(135deg, #e5a823, #c88a1b)",
-                  color: "#18181b",
-                  borderRadius: "6px",
-                  fontSize: "0.92rem",
-                  fontWeight: "700",
-                  boxShadow: "0 4px 14px rgba(200, 138, 27, 0.35)",
-                  cursor: "pointer",
-                  transition: "transform 0.15s, box-shadow 0.15s",
-                }}
-                onMouseEnter={(e) => {
-                  e.currentTarget.style.transform = "translateY(-1px)";
-                  e.currentTarget.style.boxShadow = "0 6px 18px rgba(200, 138, 27, 0.45)";
-                }}
-                onMouseLeave={(e) => {
-                  e.currentTarget.style.transform = "translateY(0)";
-                  e.currentTarget.style.boxShadow = "0 4px 14px rgba(200, 138, 27, 0.35)";
-                }}
-              >
-                Pay Now
-              </button>
-            </div>
-          </div>
-        </div>
+      {/* SUBSCRIPTION REQUIRED MODAL (NON-DISMISSIBLE) */}
+      {(showPlanRequiredModal || (!isPrivileged && !hasActiveSub)) && (
+        <SubscriptionRequiredModal onLogout={handleLogout} />
       )}
 
       {/* MODAL: Open Meesho Product for Order */}

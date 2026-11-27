@@ -1,12 +1,12 @@
 import React from 'react';
-import { 
-  Zap, 
-  Store, 
-  Coins, 
-  TrendingUp, 
-  Check, 
-  Settings, 
-  MessageSquare, 
+import {
+  Zap,
+  Store,
+  Coins,
+  TrendingUp,
+  Check,
+  Settings,
+  MessageSquare,
   Rocket,
   ShieldCheck,
   Headset,
@@ -22,7 +22,7 @@ const Plans = () => {
       <div className="pricing-header position-relative">
         <h1>Choose Your <span className="brand-text">Toastkart</span> Plan</h1>
         <p>Start your online store today. Simple, affordable and powerful.</p>
-        
+
         {/* Doodle image (simulated with SVG for simplicity, though we could use an image) */}
         <div className="business-online-doodle">
           <svg viewBox="0 0 200 100" xmlns="http://www.w3.org/2000/svg">
@@ -57,10 +57,10 @@ const Plans = () => {
             <h2>Basic</h2>
             <p>Perfect for getting started</p>
             <div className="card-price">
-              <span className="currency">₹</span>7,999<span className="period">/year</span>
+              <span className="currency">₹</span>799<span className="period">/month</span>
             </div>
           </div>
-          
+
 
 
           <ul className="features-list">
@@ -83,10 +83,10 @@ const Plans = () => {
             <h2>Growth</h2>
             <p>Best for growing businesses</p>
             <div className="card-price">
-              <span className="currency">₹</span>9,999<span className="period">/year</span>
+              <span className="currency">₹</span>999<span className="period">/month</span>
             </div>
           </div>
-          
+
 
 
           <ul className="features-list">
@@ -110,10 +110,10 @@ const Plans = () => {
             <h2>Pro</h2>
             <p>For established businesses</p>
             <div className="card-price">
-              <span className="currency">₹</span>19,999<span className="period">/year</span>
+              <span className="currency">₹</span>1,999<span className="period">/month</span>
             </div>
           </div>
-          
+
 
 
           <ul className="features-list">
@@ -181,7 +181,7 @@ const Plans = () => {
             <BarChart2 size={20} /> Built for Growth
           </div>
         </div>
-        
+
         <div className="footer-logo">
           <div className="logo-text">Toast<span>kart</span></div>
           <p>SELL . GROW . BEYOND</p>

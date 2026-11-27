@@ -57,6 +57,12 @@ class RazorpayWebhookController extends Controller
 
         try {
             switch ($eventType) {
+                case 'payment.captured':
+                    $this->handlePaymentCaptured($data);
+                    break;
+                case 'payment.failed':
+                    $this->handlePaymentFailed($data);
+                    break;
                 case 'subscription.charged':
                     $this->handleSubscriptionCharged($data);
                     break;
@@ -96,7 +102,9 @@ class RazorpayWebhookController extends Controller
 
         if ($subscription) {
             $subscription->status = 'active';
+            $subscription->subscription_status = 'active';
             $subscription->billing_status = 'active';
+            $subscription->payment_status = 'paid';
             $subscription->autopay_enabled = true;
             $subscription->payment_mode = 'autopay';
             
@@ -105,15 +113,72 @@ class RazorpayWebhookController extends Controller
             }
             
             if ($currentEnd) {
-                $subscription->expiry_date = Carbon::createFromTimestamp($currentEnd);
+                $end = Carbon::createFromTimestamp($currentEnd);
+                $subscription->expiry_date = $end;
+                $subscription->subscription_ends_at = $end;
             } elseif ($nextBillingAt) {
-                $subscription->expiry_date = Carbon::createFromTimestamp($nextBillingAt);
+                $end = Carbon::createFromTimestamp($nextBillingAt);
+                $subscription->expiry_date = $end;
+                $subscription->subscription_ends_at = $end;
             }
             
             $subscription->save();
             Log::info("Razorpay Webhook: Subscription $razorpaySubscriptionId charged and expiry extended.");
         } else {
             Log::warning("Razorpay Webhook: Subscription $razorpaySubscriptionId not found in DB.");
+        }
+    }
+
+    private function handlePaymentCaptured($data)
+    {
+        $paymentObj = $data['payload']['payment']['entity'] ?? null;
+        if (!$paymentObj) return;
+
+        $orderId = $paymentObj['order_id'] ?? null;
+        $paymentId = $paymentObj['id'] ?? null;
+        if (!$orderId || !$paymentId) return;
+
+        $subscription = Subscription::where('razorpay_order_id', $orderId)->first();
+        if (!$subscription || $subscription->status === 'active') return;
+
+        Subscription::where('user_id', $subscription->user_id)
+            ->where('id', '!=', $subscription->id)
+            ->whereIn('status', ['trial', 'active'])
+            ->update([
+                'status' => 'expired',
+                'subscription_status' => 'expired',
+            ]);
+
+        $now = now();
+        $endsAt = $now->copy()->addMonth();
+
+        $subscription->update([
+            'razorpay_payment_id' => $paymentId,
+            'status' => 'active',
+            'subscription_status' => 'active',
+            'payment_status' => 'paid',
+            'start_date' => $now,
+            'expiry_date' => $endsAt,
+            'subscription_start_at' => $now,
+            'subscription_ends_at' => $endsAt,
+        ]);
+    }
+
+    private function handlePaymentFailed($data)
+    {
+        $paymentObj = $data['payload']['payment']['entity'] ?? null;
+        if (!$paymentObj) return;
+
+        $orderId = $paymentObj['order_id'] ?? null;
+        if (!$orderId) return;
+
+        $subscription = Subscription::where('razorpay_order_id', $orderId)->first();
+        if ($subscription && $subscription->status === 'pending') {
+            $subscription->update([
+                'status' => 'failed',
+                'subscription_status' => 'failed',
+                'payment_status' => 'failed',
+            ]);
         }
     }
 
