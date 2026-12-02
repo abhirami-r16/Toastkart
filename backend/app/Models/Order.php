@@ -22,6 +22,21 @@ class Order extends Model
         'total_amount',
         'status',
         'payment_status',
+        'payment_method',
+        'payment_gateway',
+        'merchant_order_id',
+        'phonepe_order_id',
+        'phonepe_transaction_id',
+        'payment_amount',
+        'paid_at',
+        'stock_deducted_at',
+        'payment_meta',
+    ];
+
+    protected $casts = [
+        'paid_at' => 'datetime',
+        'stock_deducted_at' => 'datetime',
+        'payment_meta' => 'array',
     ];
 
     protected $appends = ['exact_order_id', 'meesho_products_list'];

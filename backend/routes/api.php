@@ -100,6 +100,13 @@ Route::delete('/cart', [CartController::class, 'clearCart']);
 Route::post('/orders', [OrderController::class, 'store']);
 Route::get('/orders/{id}', [OrderController::class, 'show']);
 
+// PhonePe Standard Checkout API V2 (Exclusively for CocoAmiora /store/amiora)
+Route::prefix('payments/phonepe')->group(function () {
+    Route::post('/initiate', [\App\Http\Controllers\PhonePeController::class, 'initiatePayment']);
+    Route::get('/status/{merchantOrderId}', [\App\Http\Controllers\PhonePeController::class, 'checkStatus']);
+    Route::post('/verify', [\App\Http\Controllers\PhonePeController::class, 'verifyCallback']);
+});
+
 // Subscriptions (Always accessible when authenticated so expired users can subscribe)
 Route::get('/subscriptions', [\App\Http\Controllers\SubscriptionController::class, 'index']);
 Route::get('/subscriptions/plans', [\App\Http\Controllers\SubscriptionController::class, 'plans']);
@@ -115,6 +122,7 @@ Route::post('/subscriptions/autopay/cancel', [\App\Http\Controllers\Subscription
 
 // Webhook
 Route::post('/webhooks/razorpay', [\App\Http\Controllers\RazorpayWebhookController::class, 'handleWebhook']);
+Route::post('/webhooks/phonepe', [\App\Http\Controllers\PhonePeController::class, 'handleWebhook']);
 Route::post('/webhooks/meesho-tracking', [\App\Http\Controllers\MeeshoController::class, 'handleTrackingWebhook']);
 Route::post('/webhooks/shiprocket', [\App\Http\Controllers\ShiprocketController::class, 'handleWebhook']);
 

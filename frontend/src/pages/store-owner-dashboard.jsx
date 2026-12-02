@@ -787,7 +787,16 @@ export default function StoreOwnerDashboard() {
               email: o.customer_email || '',
               total: (o.total_amount || o.total) ? (String(o.total_amount || o.total).startsWith('₹') ? String(o.total_amount || o.total) : `₹${Number(String(o.total_amount || o.total).replace(/[^0-9.]/g, "")).toFixed(2)}`) : '',
               status: o.status || 'Pending',
-              pay: o.payment_method === 'cod' ? 'COD' : (o.payment_method === 'razorpay' ? 'Paid' : (o.payment_status || o.payment_method || 'Paid')),
+              pay: o.payment_method === 'cod'
+                ? 'COD'
+                : (o.payment_method === 'phonepe' || o.payment_gateway === 'PhonePe'
+                    ? `PhonePe (${(o.payment_status || 'PENDING').toUpperCase()})`
+                    : (o.payment_method === 'razorpay' ? 'Paid' : (o.payment_status || o.payment_method || 'Paid'))),
+              payment_method: o.payment_method || null,
+              payment_gateway: o.payment_gateway || null,
+              payment_status: o.payment_status || null,
+              phonepe_transaction_id: o.phonepe_transaction_id || null,
+              merchant_order_id: o.merchant_order_id || null,
               date: o.created_at || new Date().toISOString(),
               items: o.items || [],
               meesho_products_list: o.meesho_products_list || []
@@ -833,7 +842,16 @@ export default function StoreOwnerDashboard() {
                 shipping_address: o.shipping_address || o.address || '',
                 total: (o.total_amount || o.total) ? `₹${Number(String(o.total_amount || o.total).replace(/[^0-9.]/g, "")).toFixed(2)}` : '',
                 status: o.status || 'Pending',
-                pay: o.payment_method === 'cod' ? 'COD' : (o.payment_method === 'razorpay' ? 'Paid' : (o.payment_method || 'Paid')),
+                pay: o.payment_method === 'cod'
+                  ? 'COD'
+                  : (o.payment_method === 'phonepe' || o.payment_gateway === 'PhonePe'
+                      ? `PhonePe (${(o.payment_status || 'PENDING').toUpperCase()})`
+                      : (o.payment_method === 'razorpay' ? 'Paid' : (o.payment_method || 'Paid'))),
+                payment_method: o.payment_method || null,
+                payment_gateway: o.payment_gateway || null,
+                payment_status: o.payment_status || null,
+                phonepe_transaction_id: o.phonepe_transaction_id || null,
+                merchant_order_id: o.merchant_order_id || null,
                 date: o.created_at || o.date || new Date().toISOString(),
                 items: o.items || [],
                 meesho_products_list: o.meesho_products_list || []
@@ -2528,7 +2546,36 @@ export default function StoreOwnerDashboard() {
                                 )}
                               </td>
                               <td className="border-0 fs-8" style={{ color: "#6d7175" }}>{o.date}</td>
-                              <td className="border-0 fs-8 fw-semibold" style={{ color: "#202223" }}>{o.pay}</td>
+                              <td className="border-0 fs-8 fw-semibold" style={{ color: "#202223" }}>
+                                {o.payment_method === 'phonepe' || o.payment_gateway === 'PhonePe' ? (
+                                  <div className="d-flex flex-column gap-1">
+                                    <div className="d-flex align-items-center gap-1.5 flex-wrap">
+                                      <span className="badge rounded-pill" style={{ backgroundColor: "#f3e8ff", color: "#5f259f", fontSize: "10.5px" }}>
+                                        PhonePe
+                                      </span>
+                                      <span
+                                        className={`badge rounded-pill ${
+                                          String(o.payment_status || '').toUpperCase() === 'PAID'
+                                            ? 'bg-success-subtle text-success'
+                                            : String(o.payment_status || '').toUpperCase() === 'FAILED'
+                                            ? 'bg-danger-subtle text-danger'
+                                            : 'bg-warning-subtle text-warning'
+                                        }`}
+                                        style={{ fontSize: "10.5px" }}
+                                      >
+                                        {String(o.payment_status || 'PENDING').toUpperCase()}
+                                      </span>
+                                    </div>
+                                    {o.phonepe_transaction_id && (
+                                      <span className="text-muted" style={{ fontSize: "10.5px" }}>
+                                        Tx: {o.phonepe_transaction_id}
+                                      </span>
+                                    )}
+                                  </div>
+                                ) : (
+                                  o.pay
+                                )}
+                              </td>
                               <td className="border-0 fw-semibold" style={{ color: "#202223" }}>{o.total}</td>
                               <td className="border-0">
                                 <select

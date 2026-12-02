@@ -85,4 +85,14 @@ return [
         'sandbox_mode' => (bool) env('SHIPROCKET_SANDBOX_MODE', false),
         'timeout' => (int) env('SHIPROCKET_TIMEOUT', 15),
     ],
+    'phonepe' => [
+        'env' => env('PHONEPE_ENV', 'UAT'),
+        'client_id' => env('PHONEPE_CLIENT_ID'),
+        'client_secret' => env('PHONEPE_CLIENT_SECRET'),
+        'client_version' => env('PHONEPE_CLIENT_VERSION', '1'),
+        'webhook_username' => env('PHONEPE_WEBHOOK_USERNAME'),
+        'webhook_password' => env('PHONEPE_WEBHOOK_PASSWORD'),
+        'frontend_url' => env('PHONEPE_FRONTEND_URL', env('FRONTEND_URL', 'http://localhost:5173')),
+        'timeout' => (int) env('PHONEPE_TIMEOUT', 20),
+    ],
 ];
