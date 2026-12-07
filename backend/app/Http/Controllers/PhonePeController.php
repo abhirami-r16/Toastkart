@@ -233,10 +233,16 @@ class PhonePeController extends Controller
             ], 422);
         }
 
-        $frontendBase = rtrim(
-            (string) ($validated['redirect_base_url'] ?? config('services.phonepe.frontend_url', 'http://localhost:5173')),
-            '/'
-        );
+        $configuredFrontend = rtrim((string) config('services.phonepe.frontend_url', 'https://cocoamiora.com'), '/');
+        $requestedBase = rtrim((string) ($validated['redirect_base_url'] ?? ''), '/');
+        $isProd = $this->phonePe->getEnvironment() === 'PRODUCTION';
+
+        // In PRODUCTION, never send a localhost redirectUrl to PhonePe
+        if ($isProd && ($requestedBase === '' || str_contains($requestedBase, 'localhost') || str_contains($requestedBase, '127.0.0.1'))) {
+            $frontendBase = $configuredFrontend;
+        } else {
+            $frontendBase = $requestedBase !== '' ? $requestedBase : $configuredFrontend;
+        }
         $redirectUrl = "{$frontendBase}/store/amiora/payment?phonepe_order={$order->merchant_order_id}&order_id={$order->id}";
         $amountPaise = (int) round(((float) $order->total_amount) * 100);
 

@@ -1,4 +1,4 @@
-﻿import React, { useState, useRef } from 'react';
+import React, { useState, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useStorefrontCart } from '../../context/StorefrontCartContext';
 import { useStorefrontAuth } from '../../context/StorefrontAuthContext';
@@ -307,7 +307,7 @@ export default function Checkout() {
                     )}
                   </div>
                   <div className="fs-7 fw-semibold">
-                    â‚¹{(Number(item.price) * item.quantity).toFixed(2)}
+                    ₹{(Number(item.price) * item.quantity).toFixed(2)}
                   </div>
                 </div>
               ))}
@@ -316,12 +316,12 @@ export default function Checkout() {
             <div className="border-top pt-3 mb-3">
               <div className="d-flex justify-content-between mb-2 fs-7 text-secondary">
                 <span>Subtotal</span>
-                <span>â‚¹{computedSubtotal.toFixed(2)}</span>
+                <span>₹{computedSubtotal.toFixed(2)}</span>
               </div>
               {isCocoAmiora && (
                 <div className="d-flex justify-content-between mb-2 fs-7 text-secondary">
                   <span>GST / Tax (5%)</span>
-                  <span>â‚¹{computedTax.toFixed(2)}</span>
+                  <span>₹{computedTax.toFixed(2)}</span>
                 </div>
               )}
               <div className="d-flex justify-content-between mb-3 fs-7 text-secondary">
@@ -332,7 +332,7 @@ export default function Checkout() {
 
             <div className="d-flex justify-content-between align-items-center border-top pt-3 mb-4 fw-bold fs-5">
               <span>{isCocoAmiora ? 'Total Payable' : 'Total'}</span>
-              <span>â‚¹{computedTotal.toFixed(2)}</span>
+              <span>₹{computedTotal.toFixed(2)}</span>
             </div>
 
             {isCocoAmiora ? (
@@ -370,7 +370,7 @@ export default function Checkout() {
                         }}
                         aria-hidden="true"
                       >
-                        à¤ªà¥‡
+                        पे
                       </span>
                       <div>
                         <div className="fw-bold text-dark" style={{ fontSize: '0.95rem', lineHeight: 1.2 }}>
@@ -434,7 +434,7 @@ export default function Checkout() {
                   {isSubmitting ? (
                     <span>Redirecting to PhonePe...</span>
                   ) : (
-                    <span>Pay Now â‚¹{computedTotal.toFixed(2)}</span>
+                    <span>Pay Now ₹{computedTotal.toFixed(2)}</span>
                   )}
                 </button>
 
