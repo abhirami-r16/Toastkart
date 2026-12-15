@@ -1,11 +1,48 @@
 import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Lock, CheckCircle2, LogOut, Sparkles, ArrowRight } from 'lucide-react';
-import { MONTHLY_PLANS } from '../utils/plans';
+import { MONTHLY_PLANS, formatTrialRemaining } from '../utils/plans';
 
-export default function SubscriptionRequiredModal({ onLogout }) {
+export default function SubscriptionRequiredModal({ onLogout, subscriptionSummary = null }) {
   const navigate = useNavigate();
   const [selectedPlan, setSelectedPlan] = useState('growth');
+
+  // Never display if the user already has active paid or trial access
+  if (subscriptionSummary?.has_access) {
+    return null;
+  }
+
+  const status = String(subscriptionSummary?.status || '').toLowerCase();
+  const isActiveTrial = Boolean(subscriptionSummary?.is_trial && !subscriptionSummary?.is_expired);
+  const isCancelled = status === 'cancelled';
+  const isExpired = Boolean(
+    !isCancelled && (subscriptionSummary?.is_expired || status === 'expired')
+  );
+  const trialRemaining = isActiveTrial
+    ? formatTrialRemaining(subscriptionSummary?.trial_ends_at)
+    : null;
+
+  const headingText = isActiveTrial
+    ? 'Free Trial Active'
+    : isExpired
+    ? 'Trial Ended'
+    : 'Subscription Required';
+
+  const badgeText = isActiveTrial
+    ? `Free Trial (${trialRemaining?.text || 'Active'})`
+    : isExpired
+    ? 'Trial Ended'
+    : isCancelled
+    ? 'Cancelled'
+    : 'Plan Required';
+
+  const bodyMessage = isActiveTrial
+    ? `Your 3-day free trial is active with ${trialRemaining?.text || 'time'} remaining. Choose a subscription plan anytime to continue uninterrupted.`
+    : isExpired
+    ? 'Your 3-day free trial has ended. Choose a subscription plan to continue accessing your Toastkart dashboard.'
+    : isCancelled
+    ? 'Your subscription has been cancelled. Choose a subscription plan to continue accessing your Toastkart dashboard.'
+    : 'Choose a subscription plan to activate your Toastkart store dashboard and business management features.';
 
   const handleChoosePlan = () => {
     navigate(`/plans?redirect=dashboard&plan=${selectedPlan}`);
@@ -59,7 +96,7 @@ export default function SubscriptionRequiredModal({ onLogout }) {
                 id="subscription-required-title"
                 className="mb-0 fw-bold fs-5"
               >
-                Subscription Required
+                {headingText}
               </h3>
               <div style={{ fontSize: '0.78rem', opacity: 0.9 }}>
                 Toastkart Store Owner Access
@@ -74,14 +111,14 @@ export default function SubscriptionRequiredModal({ onLogout }) {
               fontWeight: 600,
             }}
           >
-            Trial Ended
+            {badgeText}
           </span>
         </div>
 
         {/* Body */}
         <div className="p-4">
           <p className="text-secondary mb-4" style={{ fontSize: '0.95rem', lineHeight: 1.6 }}>
-            Your 3-day free trial has ended. Choose a subscription plan to continue accessing your Toastkart store dashboard and business management features.
+            {bodyMessage}
           </p>
 
           {/* Monthly Plan Options */}

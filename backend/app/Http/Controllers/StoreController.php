@@ -260,6 +260,14 @@ Output ONLY a JSON object (no markdown) with this structure:
             'category'   => $category ?? 'General Merchant Store',
         ]);
 
+        // Associate any unassigned trial/active subscription for this owner with their newly created store
+        if ($userId) {
+            \App\Models\Subscription::where('user_id', $userId)
+                ->whereNull('store_id')
+                ->whereIn('status', ['trial', 'active'])
+                ->update(['store_id' => $store->id]);
+        }
+
         // Auto-generate AI components if data exists
         if ($aiData) {
             // 1. Theme configuration

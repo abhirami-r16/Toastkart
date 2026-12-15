@@ -99,7 +99,7 @@ class SubscriptionAndTrialTest extends TestCase
             ->assertJsonPath('billing_cycle', 'monthly')
             ->assertJsonPath('plans.0.price_inr', 799)
             ->assertJsonPath('plans.1.price_inr', 999)
-            ->assertJsonPath('plans.2.price_inr', 1999);
+            ->assertJsonPath('plans.2.price_inr', 1499);
 
         // Store and product data are completely preserved
         $this->assertDatabaseHas('stores', ['id' => $store->id, 'name' => 'Preserved Store']);
@@ -257,7 +257,7 @@ class SubscriptionAndTrialTest extends TestCase
             'plan' => 'pro',
             'plan_id' => 'pro',
             'billing_cycle' => 'monthly',
-            'amount' => 199900,
+            'amount' => 149900,
             'currency' => 'INR',
             'status' => 'active',
             'subscription_status' => 'active',

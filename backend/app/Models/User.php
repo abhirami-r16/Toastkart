@@ -17,6 +17,8 @@ class User extends Authenticatable
         'password',
         'role',
         'phone',
+        'google_id',
+        'auth_provider',
         'subscription_bypass',
         'subscription_bypass_at',
     ];
@@ -90,7 +92,7 @@ class User extends Authenticatable
                 'is_paid_active' => true,
                 'has_access' => true,
                 'plan' => 'pro',
-                'monthly_price' => 1999,
+                'monthly_price' => 1499,
                 'billing_cycle' => 'monthly',
                 'trial_start_at' => null,
                 'trial_ends_at' => null,
@@ -134,7 +136,7 @@ class User extends Authenticatable
         }
 
         $latest = $this->subscriptions()
-            ->whereNotIn('status', ['pending', 'failed'])
+            ->qualifyingHistory()
             ->latest('id')
             ->first();
 

@@ -110,7 +110,7 @@ const Plans = () => {
             <h2>Pro</h2>
             <p>For established businesses</p>
             <div className="card-price">
-              <span className="currency">₹</span>1,999<span className="period">/month</span>
+              <span className="currency">₹</span>1,499<span className="period">/month</span>
             </div>
           </div>
 

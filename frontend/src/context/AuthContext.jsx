@@ -68,11 +68,24 @@ export const AuthProvider = ({ children }) => {
         };
       }
 
+      const prevUserId = localStorage.getItem('toastkart_last_user_id');
+      if (prevUserId && String(prevUserId) !== String(user.id)) {
+        localStorage.removeItem('toastkart_active_store_id');
+      }
+
       localStorage.setItem('toastkart_token', token);
       localStorage.setItem('toastkart_user', JSON.stringify(user));
       localStorage.setItem('toastkart_last_user_id', user.id);
 
       setUser(user);
+
+      // Refresh from /me if subscription_summary was not attached
+      if (!user?.subscription_summary) {
+        const fresh = await refreshUser();
+        if (fresh) {
+          return { success: true, user: fresh };
+        }
+      }
 
       return {
         success: true,
@@ -110,11 +123,24 @@ export const AuthProvider = ({ children }) => {
         };
       }
 
+      const prevUserId = localStorage.getItem('toastkart_last_user_id');
+      if (prevUserId && String(prevUserId) !== String(user.id)) {
+        localStorage.removeItem('toastkart_active_store_id');
+      }
+
       localStorage.setItem('toastkart_token', token);
       localStorage.setItem('toastkart_user', JSON.stringify(user));
       localStorage.setItem('toastkart_last_user_id', user.id);
 
       setUser(user);
+
+      // Refresh from /me if subscription_summary was not attached
+      if (!user?.subscription_summary) {
+        const fresh = await refreshUser();
+        if (fresh) {
+          return { success: true, user: fresh };
+        }
+      }
 
       return {
         success: true,

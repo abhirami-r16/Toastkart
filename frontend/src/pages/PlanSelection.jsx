@@ -1043,7 +1043,7 @@ export default function PlanSelection() {
                 ₹
               </span>
 
-              1,999
+              1,499
 
               <span className="period">
                 /month
@@ -1274,7 +1274,7 @@ export default function PlanSelection() {
                   ? '799'
                   : selectedPlanModal === 'growth'
                     ? '999'
-                    : '1,999'}
+                    : '1,499'}
               </div>
 
               <div className="text-muted">

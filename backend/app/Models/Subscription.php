@@ -31,8 +31,8 @@ class Subscription extends Model
         'pro' => [
             'id' => 'pro',
             'name' => 'Pro',
-            'price_inr' => 1999,
-            'amount_paise' => 199900,
+            'price_inr' => 1499,
+            'amount_paise' => 149900,
             'billing_cycle' => 'monthly',
             'env_key' => 'RAZORPAY_PLAN_PRO_MONTHLY',
         ],
@@ -89,12 +89,41 @@ class Subscription extends Model
     }
 
     /**
-     * Start a 3-day (72-hour) free trial for a newly registered store owner.
+     * Scope to subscriptions that represent real trial, active, expired, or
+     * legitimately cancelled subscriptions (excluding unpaid abandoned checkout orders).
+     */
+    public function scopeQualifyingHistory($query)
+    {
+        return $query->where(function ($q) {
+            $q->whereIn('status', ['trial', 'active', 'expired'])
+              ->orWhereIn('subscription_status', ['trial', 'active', 'expired'])
+              ->orWhere(function ($cancelled) {
+                  $cancelled->where(function ($cStatus) {
+                      $cStatus->where('status', 'cancelled')
+                              ->orWhere('subscription_status', 'cancelled');
+                  })->where(function ($evidence) {
+                      $evidence->whereNotNull('razorpay_payment_id')
+                               ->orWhereIn('payment_status', ['paid', 'trial', 'captured', 'authorized'])
+                               ->orWhereNotNull('trial_start_at')
+                               ->orWhereNotNull('trial_ends_at')
+                               ->orWhereNotNull('subscription_start_at')
+                               ->orWhereNotNull('subscription_ends_at')
+                               ->orWhereNotNull('start_date')
+                               ->orWhereNotNull('expiry_date');
+                  });
+              });
+        });
+    }
+
+    /**
+     * Start a 3-day (72-hour) free trial for an eligible store owner.
+     * Never grants a duplicate or reset trial if the user already has
+     * any qualifying trial, active, expired, or cancelled subscription history.
      */
     public static function startFreeTrialForUser(User $user, ?int $storeId = null): self
     {
         $existing = self::where('user_id', $user->id)
-            ->whereIn('status', ['trial', 'active'])
+            ->qualifyingHistory()
             ->latest('id')
             ->first();
 

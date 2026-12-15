@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\Subscription;
 use App\Models\User;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Str;
 use Illuminate\Support\Facades\Mail;
@@ -133,6 +134,13 @@ class AuthController extends Controller
         ]);
     }
 
+    protected function verifyGoogleIdToken(string $idToken): ?array
+    {
+        $client = new Google_Client(['client_id' => env('GOOGLE_CLIENT_ID')]);
+        $payload = $client->verifyIdToken($idToken);
+        return is_array($payload) ? $payload : null;
+    }
+
     public function googleLogin(Request $request)
     {
         $fields = $request->validate([
@@ -140,8 +148,7 @@ class AuthController extends Controller
             'role' => 'nullable|string'
         ]);
 
-        $client = new Google_Client(['client_id' => env('GOOGLE_CLIENT_ID')]);
-        $payload = $client->verifyIdToken($fields['id_token']);
+        $payload = $this->verifyGoogleIdToken($fields['id_token']);
 
         if (!$payload) {
             return response()->json(['message' => 'Invalid Google token'], 401);
@@ -152,20 +159,39 @@ class AuthController extends Controller
         $googleId = $payload['sub'];
         $role = $fields['role'] ?? 'owner';
 
-        // Check if user exists by email
-        $user = User::where('email', $email)->first();
+        // Wrap user lookup/creation and trial initialization atomically to prevent duplicate users or trials
+        $user = DB::transaction(function () use ($email, $name, $googleId, $role) {
+            $existingUser = User::where('email', $email)->lockForUpdate()->first();
 
+            if ($existingUser) {
+                $dirty = false;
+                if (!$existingUser->google_id) {
+                    $existingUser->google_id = $googleId;
+                    $dirty = true;
+                }
+                if ($existingUser->auth_provider !== 'google') {
+                    $existingUser->auth_provider = 'google';
+                    $dirty = true;
+                }
+                if ($dirty) {
+                    $existingUser->save();
+                }
 
-        if ($user) {
-            // Update auth provider if they previously registered via email
-            if (!$user->google_id) {
-                $user->google_id = $googleId;
-                $user->auth_provider = 'google';
-                $user->save();
+                // Grant 72-hour trial only if this owner has never received any qualifying trial/subscription
+                if ($existingUser->role === 'owner' && !$existingUser->hasSubscriptionBypass()) {
+                    $hasHistory = $existingUser->subscriptions()
+                        ->qualifyingHistory()
+                        ->exists();
+
+                    if (!$hasHistory) {
+                        Subscription::startFreeTrialForUser($existingUser, $existingUser->stores()->value('id'));
+                    }
+                }
+
+                return $existingUser;
             }
-        } else {
-            // Register new user
-            $user = User::create([
+
+            $newUser = User::create([
                 'name' => $name,
                 'email' => $email,
                 'password' => Hash::make(Str::random(24)), // Random password for google users
@@ -175,9 +201,11 @@ class AuthController extends Controller
             ]);
 
             if ($role === 'owner') {
-                Subscription::startFreeTrialForUser($user);
+                Subscription::startFreeTrialForUser($newUser);
             }
-        }
+
+            return $newUser;
+        });
 
         try {
             Mail::to($payload['email'])
@@ -191,9 +219,12 @@ class AuthController extends Controller
 
         $user->load(['stores', 'activeSubscription']);
         $token = $user->createToken('shopify_token')->plainTextToken;
+        $userData = $user->toArray();
+        $userData['subscription_bypass'] = $user->hasSubscriptionBypass();
+        $userData['has_active_subscription'] = $user->hasActiveSubscriptionOrBypass();
 
         return response()->json([
-            'user' => $user,
+            'user' => $userData,
             'token' => $token,
             'message' => 'Login successful',
         ]);

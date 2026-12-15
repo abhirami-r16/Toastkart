@@ -42,10 +42,10 @@ export const MONTHLY_PLANS = [
   {
     id: 'pro',
     name: 'Pro',
-    price: 1999,
-    priceFormatted: '₹1,999',
+    price: 1499,
+    priceFormatted: '₹1,499',
     period: '/month',
-    displayPrice: '₹1,999/month',
+    displayPrice: '₹1,499/month',
     tagline: 'For established businesses',
     popular: false,
     features: [

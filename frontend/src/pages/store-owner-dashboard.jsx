@@ -329,6 +329,7 @@ export default function StoreOwnerDashboard() {
   const hasActiveSub = Boolean(
     isPrivileged ||
     user?.has_active_subscription ||
+    user?.subscription_summary?.has_access ||
     user?.active_subscription ||
     user?.activeSubscription
   );
@@ -4872,7 +4873,10 @@ export default function StoreOwnerDashboard() {
 
       {/* SUBSCRIPTION REQUIRED MODAL (NON-DISMISSIBLE) */}
       {(showPlanRequiredModal || (!isPrivileged && !hasActiveSub)) && (
-        <SubscriptionRequiredModal onLogout={handleLogout} />
+        <SubscriptionRequiredModal
+          subscriptionSummary={subSummary}
+          onLogout={handleLogout}
+        />
       )}
 
       {/* MODAL: Open Meesho Product for Order */}

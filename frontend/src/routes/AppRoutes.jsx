@@ -76,6 +76,7 @@ const ProtectedOwnerRoute = ({ children }) => {
       <>
         {children}
         <SubscriptionRequiredModal
+          subscriptionSummary={user?.subscription_summary}
           onLogout={async () => {
             await logout();
             window.location.href = '/login';
