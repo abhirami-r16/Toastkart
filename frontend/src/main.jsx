@@ -8,6 +8,12 @@ const getSubdomain = () => {
   const isIp = /^(\d{1,3}\.){3}\d{1,3}$/.test(host);
   const mainDomains = ['localhost', 'toastkart.com', 'www.toastkart.com', '127.0.0.1'];
   if (isIp || mainDomains.includes(host)) return null;
+
+  // AMIORA custom domains map to the database subdomain "amiora".
+  if (host === 'cocoamiora.com' || host === 'www.cocoamiora.com') {
+    return 'amiora';
+  }
+
   const parts = host.split('.');
   if (parts.length >= 2) {
     if (parts[0] === 'www' && parts.length >= 3) {
