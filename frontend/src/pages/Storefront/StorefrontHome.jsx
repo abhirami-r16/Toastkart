@@ -94,6 +94,9 @@ export default function StorefrontHome({ storeData, products, categories = [], l
       return `/store/${p.split('/')[2]}`;
     }
 
+    if (['cocoamiora.com', 'www.cocoamiora.com'].includes(window.location.hostname)) {
+      return '/store/amiora';
+    }
     return '/storefront';
   };
 

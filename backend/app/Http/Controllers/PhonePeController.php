@@ -312,11 +312,6 @@ class PhonePeController extends Controller
             ], 404);
         }
 
-        // If already verified as PAID, return idempotently without re-processing stock
-        if (strtoupper((string) $order->payment_status) === 'PAID') {
-            return response()->json($this->formatStatusResponse($order, 'COMPLETED', 'Payment already verified.'));
-        }
-
         try {
             $statusData = $this->phonePe->getOrderStatus($merchantOrderId, true);
             $updatedOrder = $this->reconcileOrderWithPhonePeResponse($order, $statusData);
@@ -367,7 +362,7 @@ class PhonePeController extends Controller
         $rawBody = $request->getContent();
         $data = json_decode($rawBody, true);
 
-        if (!is_array($data) || empty($data['payload'])) {
+        if (!is_array($data) || !is_array($data['payload'] ?? null)) {
             return response()->json(['success' => false, 'message' => 'Invalid payload'], 400);
         }
 
@@ -381,35 +376,6 @@ class PhonePeController extends Controller
             return response()->json(['success' => false, 'message' => 'Missing merchantOrderId'], 400);
         }
 
-        // Idempotency key using event + merchantOrderId + state + transactionId + body hash
-        $eventId = 'phonepe_' . hash('sha256', "{$eventType}|{$merchantOrderId}|{$state}|{$txId}|{$rawBody}");
-
-        $alreadyProcessed = DB::table('payment_webhook_events')
-            ->where('provider', 'phonepe')
-            ->where('event_id', $eventId)
-            ->exists();
-
-        if ($alreadyProcessed) {
-            return response()->json(['status' => 'ok', 'message' => 'Already processed']);
-        }
-
-        DB::table('payment_webhook_events')->insert([
-            'provider' => 'phonepe',
-            'event_id' => $eventId,
-            'event_type' => $eventType,
-            'payload' => json_encode([
-                'event' => $eventType,
-                'merchantOrderId' => $merchantOrderId,
-                'orderId' => $payload['orderId'] ?? null,
-                'state' => $state,
-                'amount' => $payload['amount'] ?? null,
-                'transactionId' => $txId ?: null,
-            ]),
-            'processed_at' => now(),
-            'created_at' => now(),
-            'updated_at' => now(),
-        ]);
-
         $order = Order::with(['items', 'customer', 'store'])
             ->where('merchant_order_id', $merchantOrderId)
             ->first();
@@ -421,13 +387,53 @@ class PhonePeController extends Controller
             return response()->json(['status' => 'ok', 'message' => 'Order ignored']);
         }
 
+        $eventId = 'phonepe_' . hash(
+            'sha256',
+            "{$eventType}|{$merchantOrderId}|{$state}|{$txId}|{$rawBody}"
+        );
+
+        if (DB::table('payment_webhook_events')
+            ->where('provider', 'phonepe')
+            ->where('event_id', $eventId)
+            ->exists()) {
+            return response()->json(['status' => 'ok', 'message' => 'Already processed']);
+        }
+
         try {
-            $this->reconcileOrderWithPhonePeResponse($order, $payload);
+            // Never trust the webhook payment state or amount by itself.
+            $verifiedPayload = $this->phonePe->getOrderStatus($merchantOrderId, true);
+
+            $returnedMerchantOrderId = (string) ($verifiedPayload['merchantOrderId'] ?? '');
+            if ($returnedMerchantOrderId !== '' && !hash_equals($merchantOrderId, $returnedMerchantOrderId)) {
+                throw new \RuntimeException('PhonePe returned a different merchant order ID.');
+            }
+
+            $this->reconcileOrderWithPhonePeResponse($order, $verifiedPayload);
+
+            // Record only after successful verification and reconciliation.
+            DB::table('payment_webhook_events')->insertOrIgnore([
+                'provider' => 'phonepe',
+                'event_id' => $eventId,
+                'event_type' => $eventType,
+                'payload' => json_encode([
+                    'event' => $eventType,
+                    'merchantOrderId' => $merchantOrderId,
+                    'webhook_state' => $state,
+                    'verified_state' => $verifiedPayload['state'] ?? null,
+                    'verified_amount' => $verifiedPayload['amount'] ?? null,
+                    'transactionId' => $verifiedPayload['paymentDetails'][0]['transactionId'] ?? null,
+                ]),
+                'processed_at' => now(),
+                'created_at' => now(),
+                'updated_at' => now(),
+            ]);
         } catch (\Throwable $e) {
-            Log::error('PhonePe Webhook reconciliation error', [
+            Log::error('PhonePe Webhook verification/reconciliation error', [
                 'merchant_order_id' => $merchantOrderId,
                 'error' => $e->getMessage(),
             ]);
+
+            // A non-2xx response allows PhonePe to retry the webhook.
             return response()->json(['status' => 'error', 'message' => 'Processing failed'], 500);
         }
 
@@ -447,31 +453,36 @@ class PhonePeController extends Controller
                 ->firstOrFail();
 
             $state = strtoupper((string) ($phonePePayload['state'] ?? 'PENDING'));
-            $returnedAmountPaise = isset($phonePePayload['amount']) ? (int) $phonePePayload['amount'] : null;
+            $rawAmount = $phonePePayload['amount'] ?? null;
+            $returnedAmountPaise = is_numeric($rawAmount) ? (int) $rawAmount : null;
             $expectedAmountPaise = (int) round(((float) $lockedOrder->total_amount) * 100);
+
+            $returnedMerchantOrderId = (string) ($phonePePayload['merchantOrderId'] ?? '');
+            if ($returnedMerchantOrderId !== '' &&
+                !hash_equals((string) $lockedOrder->merchant_order_id, $returnedMerchantOrderId)) {
+                throw new \RuntimeException('PhonePe merchant order ID does not match the local order.');
+            }
 
             $paymentDetails = $phonePePayload['paymentDetails'] ?? [];
             $firstDetail = is_array($paymentDetails) && !empty($paymentDetails[0]) ? $paymentDetails[0] : [];
             $transactionId = $firstDetail['transactionId'] ?? ($phonePePayload['transactionId'] ?? $lockedOrder->phonepe_transaction_id);
             $phonePeOrderId = $phonePePayload['orderId'] ?? $lockedOrder->phonepe_order_id;
 
-            // Verify amount matches expected server total before marking PAID
-            if ($state === 'COMPLETED' && $returnedAmountPaise !== null && $returnedAmountPaise !== $expectedAmountPaise) {
-                Log::critical('PhonePe amount mismatch detected!', [
-                    'order_id' => $lockedOrder->id,
-                    'expected_paise' => $expectedAmountPaise,
-                    'returned_paise' => $returnedAmountPaise,
-                ]);
-                $lockedOrder->update([
-                    'payment_status' => 'FAILED',
-                    'payment_meta' => array_merge($lockedOrder->payment_meta ?? [], [
-                        'mismatch' => true,
+            // A COMPLETED payment must include the exact server-calculated amount.
+            if ($state === 'COMPLETED') {
+                if ($returnedAmountPaise === null ||
+                    (float) $rawAmount !== (float) $returnedAmountPaise ||
+                    $returnedAmountPaise !== $expectedAmountPaise) {
+                    Log::critical('PhonePe amount verification failed.', [
+                        'order_id' => $lockedOrder->id,
                         'expected_paise' => $expectedAmountPaise,
-                        'returned_paise' => $returnedAmountPaise,
-                        'checked_at' => now()->toIso8601String(),
-                    ]),
-                ]);
-                return $lockedOrder->fresh(['items.product', 'customer', 'store']);
+                        'returned_amount' => $rawAmount,
+                    ]);
+
+                    throw new \RuntimeException(
+                        'PhonePe payment amount is missing or does not match the order total. Payment was not marked as paid.'
+                    );
+                }
             }
 
             if ($state === 'COMPLETED') {
@@ -556,11 +567,20 @@ class PhonePeController extends Controller
     private function formatStatusResponse(Order $order, string $phonePeState, ?string $message = null): array
     {
         $isPaid = strtoupper((string) $order->payment_status) === 'PAID';
+        $isPhonePeCompleted = strtoupper($phonePeState) === 'COMPLETED';
+        $isVerifiedPaid = $isPaid && $isPhonePeCompleted;
+
         return [
-            'success' => $isPaid,
-            'message' => $message ?? ($isPaid
-                ? 'Payment verified successfully.'
-                : ($order->payment_status === 'FAILED' ? 'Payment failed or was cancelled.' : 'Payment is still pending.')),
+            'success' => $isVerifiedPaid,
+            'message' => $message ?? (
+                $isVerifiedPaid
+                    ? 'Payment verified successfully.'
+                    : ($isPaid
+                        ? "The order is marked paid locally, but PhonePe's latest status is {$phonePeState}. Please check again."
+                        : ($order->payment_status === 'FAILED'
+                            ? 'Payment failed or was cancelled.'
+                            : 'Payment is still pending.'))
+            ),
             'phonepe_state' => $phonePeState,
             'payment_status' => $order->payment_status,
             'payment_method' => $order->payment_method,

@@ -146,25 +146,7 @@ export default function PlanSelection() {
       '=================================================='
     );
 
-    console.error('Full Razorpay failure response:', response);
-
     const razorpayError = response?.error || {};
-
-    console.error('Razorpay AutoPay Error Details:', {
-      code: razorpayError.code,
-      description: razorpayError.description,
-      reason: razorpayError.reason,
-      source: razorpayError.source,
-      step: razorpayError.step,
-      metadata: razorpayError.metadata
-    });
-
-    console.error('AutoPay Context:', {
-      plan: selectedPlanModal,
-      billing_cycle: billingCycle,
-      user_id: user?.id,
-      user_email: user?.email
-    });
 
     setError(
       razorpayError.description ||
@@ -197,13 +179,6 @@ export default function PlanSelection() {
           '=================================================='
         );
 
-        console.log('AutoPay Context:', {
-          plan: selectedPlanModal,
-          billing_cycle: billingCycle,
-          user_id: user?.id,
-          user_email: user?.email
-        });
-
         // --------------------------------------------------------
         // CREATE RAZORPAY SUBSCRIPTION
         // --------------------------------------------------------
@@ -213,11 +188,6 @@ export default function PlanSelection() {
             plan: selectedPlanModal,
             billing_cycle: billingCycle
           }
-        );
-
-        console.log(
-          'AutoPay create API response:',
-          res.data
         );
 
         if (!res.data.success) {
@@ -235,11 +205,6 @@ export default function PlanSelection() {
             'Razorpay subscription ID was not returned by the server.'
           );
         }
-
-        console.log(
-          'Razorpay AutoPay subscription created:',
-          subscriptionId
-        );
 
         // --------------------------------------------------------
         // RAZORPAY CHECKOUT OPTIONS
@@ -285,34 +250,13 @@ export default function PlanSelection() {
               '=================================================='
             );
 
-            console.log(
-              'Full Razorpay AutoPay response:',
-              response
-            );
-
-            console.log(
-              'Payment ID:',
-              response?.razorpay_payment_id
-            );
-
-            console.log(
-              'Subscription ID:',
-              response?.razorpay_subscription_id
-            );
-
-            console.log(
-              'Signature:',
-              response?.razorpay_signature
-                ? 'RECEIVED'
-                : 'MISSING'
-            );
-
             // ----------------------------------------------------
             // VALIDATE RAZORPAY RESPONSE
             // ----------------------------------------------------
             if (
               !response?.razorpay_payment_id ||
               !response?.razorpay_subscription_id ||
+              response.razorpay_subscription_id !== subscriptionId ||
               !response?.razorpay_signature
             ) {
               console.error(
@@ -342,22 +286,6 @@ export default function PlanSelection() {
                   response.razorpay_signature
               };
 
-              console.log(
-                'Sending AutoPay verification request:',
-                {
-                  razorpay_payment_id:
-                    verifyPayload.razorpay_payment_id,
-
-                  razorpay_subscription_id:
-                    verifyPayload.razorpay_subscription_id,
-
-                  signature_received:
-                    Boolean(
-                      verifyPayload.razorpay_signature
-                    )
-                }
-              );
-
               // --------------------------------------------------
               // VERIFY AUTOPAY WITH BACKEND
               // --------------------------------------------------
@@ -366,39 +294,25 @@ export default function PlanSelection() {
                 verifyPayload
               );
 
-              console.log(
-                'AutoPay verification response:',
-                verifyRes.data
-              );
-
-              if (verifyRes.data.success) {
-                console.log(
-                  'AutoPay verification successful.'
-                );
-
-                // ----------------------------------------------
-                // REFRESH USER SUBSCRIPTION
-                // ----------------------------------------------
+              if (
+                verifyRes.data.success &&
+                verifyRes.data.payment_confirmed
+              ) {
                 await refreshUser();
 
-                console.log(
-                  'User subscription refreshed successfully.'
-                );
-
                 alert(
-                  'AutoPay enabled successfully. Your subscription will renew automatically according to your selected billing cycle.'
+                  'AutoPay enabled successfully. Your first monthly payment is confirmed. Future monthly renewals will be automatic.'
                 );
 
                 navigate('/owner/dashboard');
               } else {
-                console.error(
-                  'AutoPay verification returned unsuccessful response:',
-                  verifyRes.data
-                );
+                if (verifyRes.data.mandate_authorized) {
+                  await refreshUser();
+                }
 
                 setError(
                   verifyRes.data.message ||
-                  'AutoPay verification failed.'
+                  'The first monthly plan payment was not confirmed. Dashboard access has not been activated.'
                 );
 
                 setLoading(false);
@@ -454,15 +368,6 @@ export default function PlanSelection() {
             }
           }
         };
-
-        console.log(
-          'Razorpay Checkout options prepared:',
-          {
-            subscription_id: subscriptionId,
-            plan: selectedPlanModal,
-            billing_cycle: billingCycle
-          }
-        );
 
         console.log(
           'Opening Razorpay AutoPay checkout...'

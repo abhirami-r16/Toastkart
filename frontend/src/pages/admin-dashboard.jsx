@@ -1687,7 +1687,7 @@ function AdminDashboardContent() {
                         <th>Type</th>
                         <th>Billing Cycle</th>
                         <th>Registered Date</th>
-                        <th className="text-end pe-4">Status</th>
+                        <th className="text-end pe-4">Account Type</th>
                       </tr>
                     </thead>
                     <tbody>
@@ -1710,13 +1710,33 @@ function AdminDashboardContent() {
                             <div className="fs-8 text-secondary">{sub.start_date ? new Date(sub.start_date).toLocaleDateString() : (sub.created_at ? new Date(sub.created_at).toLocaleDateString() : 'N/A')}</div>
                           </td>
                           <td className="text-end pe-4">
-                            <span className={`badge ${
-                              sub.status === 'active' ? 'bg-success text-white' :
-                              sub.status === 'pending' ? 'bg-warning text-dark' :
-                              sub.status === 'failed' ? 'bg-danger text-white' : 'bg-secondary text-white'
-                            }`}>
-                              {sub.status.toUpperCase()}
-                            </span>
+                            {(() => {
+                              const statuses = [
+                                sub.status,
+                                sub.subscription_status,
+                                sub.payment_status,
+                                sub.payment_mode,
+                              ].filter(Boolean).map(value => String(value).toLowerCase());
+
+                              let label = 'Unknown';
+                              let badgeClass = 'bg-secondary text-white';
+
+                              if (statuses.includes('trial')) {
+                                label = 'Trial Account';
+                                badgeClass = 'bg-info text-dark';
+                              } else if (statuses.includes('active')) {
+                                label = 'Subscribed Account';
+                                badgeClass = 'bg-success text-white';
+                              } else if (statuses.includes('expired')) {
+                                label = 'Expired Account';
+                                badgeClass = 'bg-secondary text-white';
+                              } else if (statuses.includes('cancelled')) {
+                                label = 'Cancelled Account';
+                                badgeClass = 'bg-danger text-white';
+                              }
+
+                              return <span className={`badge ${badgeClass}`}>{label}</span>;
+                            })()}
                           </td>
                         </tr>
                       ))}

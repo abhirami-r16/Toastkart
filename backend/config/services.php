@@ -38,6 +38,12 @@ return [
     'razorpay' => [
         'key' => env('RAZORPAY_KEY_ID'),
         'secret' => env('RAZORPAY_KEY_SECRET'),
+        'webhook_secret' => env('RAZORPAY_WEBHOOK_SECRET'),
+        'plans' => [
+            'basic' => env('RAZORPAY_PLAN_BASIC_MONTHLY'),
+            'growth' => env('RAZORPAY_PLAN_GROWTH_MONTHLY'),
+            'pro' => env('RAZORPAY_PLAN_PRO_MONTHLY'),
+        ],
     ],
 
     'cloudflare' => [

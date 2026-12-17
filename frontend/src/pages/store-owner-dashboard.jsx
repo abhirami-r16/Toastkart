@@ -21,6 +21,73 @@ import { MONTHLY_PLANS, getPlanById, formatTrialRemaining } from "../utils/plans
 import SubscriptionRequiredModal from "../components/SubscriptionRequiredModal";
 import "../styles/dashboard-premium.css";
 
+
+const compressProductImage = (file) => {
+  return new Promise((resolve, reject) => {
+    const MAX_FILE_SIZE = 5 * 1024 * 1024;
+
+    if (!file.type.startsWith("image/")) {
+      reject(new Error(`${file.name}: Please select a valid image.`));
+      return;
+    }
+
+    if (file.size > MAX_FILE_SIZE) {
+      reject(new Error(`${file.name}: Image must be 5 MB or smaller.`));
+      return;
+    }
+
+    const objectUrl = URL.createObjectURL(file);
+    const img = new Image();
+
+    img.onload = () => {
+      try {
+        const maxDimension = 1200;
+        const scale = Math.min(1, maxDimension / Math.max(img.width, img.height));
+        const width = Math.max(1, Math.round(img.width * scale));
+        const height = Math.max(1, Math.round(img.height * scale));
+
+        const canvas = document.createElement("canvas");
+        canvas.width = width;
+        canvas.height = height;
+
+        const ctx = canvas.getContext("2d");
+
+        if (!ctx) {
+          URL.revokeObjectURL(objectUrl);
+          reject(new Error("Could not process this image."));
+          return;
+        }
+
+        ctx.drawImage(img, 0, 0, width, height);
+
+        canvas.toBlob((blob) => {
+          URL.revokeObjectURL(objectUrl);
+
+          if (!blob) {
+            reject(new Error(`Could not compress ${file.name}.`));
+            return;
+          }
+
+          const reader = new FileReader();
+          reader.onload = () => resolve(reader.result);
+          reader.onerror = () => reject(new Error(`Could not read ${file.name}.`));
+          reader.readAsDataURL(blob);
+        }, "image/webp", 0.78);
+      } catch (error) {
+        URL.revokeObjectURL(objectUrl);
+        reject(new Error(`Could not process ${file.name}.`));
+      }
+    };
+
+    img.onerror = () => {
+      URL.revokeObjectURL(objectUrl);
+      reject(new Error(`${file.name}: Invalid or unsupported image.`));
+    };
+
+    img.src = objectUrl;
+  });
+};
+
 const getSizesForCategory = (productCategory, storeCategory, storeTheme, storeName) => {
   const cat = (
     (productCategory || '') + ' ' +
@@ -786,6 +853,8 @@ export default function StoreOwnerDashboard() {
               order_number: exactOrderId,
               customer: o.customer_name || 'Customer',
               email: o.customer_email || '',
+              customer_phone: o.customer_phone || o.customer?.phone || '',
+              shipping_address: o.shipping_address || o.customer?.address || '',
               total: (o.total_amount || o.total) ? (String(o.total_amount || o.total).startsWith('₹') ? String(o.total_amount || o.total) : `₹${Number(String(o.total_amount || o.total).replace(/[^0-9.]/g, "")).toFixed(2)}`) : '',
               status: o.status || 'Pending',
               pay: o.payment_method === 'cod'
@@ -878,6 +947,14 @@ export default function StoreOwnerDashboard() {
     );
   }, [ordersList, activeStore]);
 
+  // Show only successfully paid orders in the All Orders section.
+  const paidOrders = React.useMemo(() =>
+    realOrders.filter(o =>
+      String(o.payment_status || '').toUpperCase() === 'PAID'
+    ),
+    [realOrders]
+  );
+
   // Derive customers ONLY from this store's orders — never show customers from other stores
   const derivedCustomers = React.useMemo(() => {
 
@@ -903,7 +980,7 @@ export default function StoreOwnerDashboard() {
             name,
             email,
             phone: o.customer_phone || "N/A",
-            address: o.shipping_address || o.address || "Address not provided",
+            address: o.shipping_address || o.address || o.customer_address || "Address not provided",
             orders: 0,
             spentNum: 0,
             orderedProducts: [],
@@ -912,6 +989,13 @@ export default function StoreOwnerDashboard() {
             tier: "New"
           };
         }
+        if (
+          (!map[key].address || map[key].address === "Address not provided") &&
+          (o.shipping_address || o.address || o.customer_address)
+        ) {
+          map[key].address = o.shipping_address || o.address || o.customer_address;
+        }
+
         map[key].orders += 1;
         const numVal = parseFloat(String(o.total || o.total_amount || "").replace(/[^0-9.]/g, "")) || 0;
         map[key].spentNum += numVal;
@@ -2430,7 +2514,7 @@ export default function StoreOwnerDashboard() {
                 </div>
               </div>
 
-              {realOrders.length === 0 ? (
+              {paidOrders.length === 0 ? (
                 <div style={{ background: "#ffffff", border: "1px dashed #dfe3e8", borderRadius: "8px", padding: "40px", textAlign: "center", margin: "16px 0", boxShadow: "0 1px 2px rgba(0,0,0,0.05)" }}>
                   <div className="w-16 h-16 rounded-circle d-inline-flex align-items-center justify-content-center mb-3" style={{ background: "rgba(255,87,34,0.1)", color: "#FF5722" }}>
                     <ShoppingCart size={34} />
@@ -2457,7 +2541,7 @@ export default function StoreOwnerDashboard() {
                         </tr>
                       </thead>
                       <tbody>
-                        {realOrders.map((o) => {
+                        {paidOrders.map((o) => {
                           const meeshoItems = (o.meesho_products_list && o.meesho_products_list.length > 0)
                             ? o.meesho_products_list
                             : (Array.isArray(o.items) ? o.items.filter(i => i.product?.meesho_product || i.meesho_product_id).map(i => {
@@ -3716,43 +3800,43 @@ export default function StoreOwnerDashboard() {
                                     <Plus size={24} style={{ color: "#FF5722" }} />
                                   </div>
                                   <span className="fs-8 fw-semibold" style={{ color: "#FF5722" }}>Click here to upload images</span>
-                                  <span className="fs-9 mt-1" style={{ color: "#6c757d" }}>Supports JPG, PNG, WEBP files</span>
+                                  <span className="fs-9 mt-1" style={{ color: "#6c757d" }}>Maximum upload size: 5 MB per image. Accepted formats: JPG, PNG, WEBP.</span>
                                   <input
                                     type="file"
                                     multiple
                                     accept="image/*"
                                     onChange={async (e) => {
-                                      const files = Array.from(e.target.files);
-                                      if (!files.length) return;
-                                      const readers = files.map(file => new Promise((resolve) => {
-                                        const reader = new FileReader();
-                                        reader.onload = (e) => {
-                                          const img = new Image();
-                                          img.onload = () => {
-                                            const canvas = document.createElement('canvas');
-                                            let width = img.width;
-                                            let height = img.height;
-                                            const maxW = 1024;
-                                            if (width > maxW) {
-                                              height = Math.round((height * maxW) / width);
-                                              width = maxW;
-                                            }
-                                            canvas.width = width;
-                                            canvas.height = height;
-                                            const ctx = canvas.getContext('2d');
-                                            ctx.drawImage(img, 0, 0, width, height);
-                                            resolve(canvas.toDataURL('image/jpeg', 0.7));
-                                          };
-                                          img.src = e.target.result;
-                                        };
-                                        reader.readAsDataURL(file);
-                                      }));
-                                      const results = await Promise.all(readers);
-                                      const currentImages = newProd.images?.length > 0 ? newProd.images : (newProd.image ? [{ url: newProd.image, color: '' }] : []);
-                                      const newImages = [...currentImages, ...results.map(url => ({ url, color: '' }))];
-                                      setNewProd({ ...newProd, images: newImages, image: newImages[0]?.url || '' });
-                                      e.target.value = null;
-                                    }}
+                        const input = e.target;
+                        const files = Array.from(input.files || []);
+                        if (!files.length) return;
+
+                        try {
+                          const results = await Promise.all(
+                            files.map(compressProductImage)
+                          );
+
+                          const currentImages = newProd.images?.length > 0
+                            ? newProd.images
+                            : (newProd.image
+                                ? [{ url: newProd.image, color: '' }]
+                                : []);
+
+                          const newImages = [
+                            ...currentImages,
+                            ...results.map(url => ({ url, color: '' }))
+                          ];
+
+                          setNewProd({
+                            ...newProd,
+                            images: newImages,
+                            image: newImages[0]?.url || ''
+                          });
+                        } catch (error) {
+                          showToast(error.message || "Image upload failed.");
+                        } finally {
+                          input.value = null;
+                        }
+                      }}
                                     className="d-none"
                                   />
                                 </label>
@@ -4473,42 +4557,42 @@ export default function StoreOwnerDashboard() {
                       <Plus size={24} style={{ color: "#FF5722" }} />
                     </div>
                     <span className="fs-8 fw-semibold" style={{ color: "#FF5722" }}>Click here to upload images</span>
-                    <span className="fs-9 mt-1" style={{ color: "#6c757d" }}>Supports JPG, PNG, WEBP files</span>
+                    <span className="fs-9 mt-1" style={{ color: "#6c757d" }}>Maximum upload size: 5 MB per image. Accepted formats: JPG, PNG, WEBP.</span>
                     <input
                       type="file"
                       multiple
                       accept="image/*"
                       onChange={async (e) => {
-                        const files = Array.from(e.target.files);
+                        const input = e.target;
+                        const files = Array.from(input.files || []);
                         if (!files.length) return;
-                        const readers = files.map(file => new Promise((resolve) => {
-                          const reader = new FileReader();
-                          reader.onload = (e) => {
-                            const img = new Image();
-                            img.onload = () => {
-                              const canvas = document.createElement('canvas');
-                              let width = img.width;
-                              let height = img.height;
-                              const maxW = 1024;
-                              if (width > maxW) {
-                                height = Math.round((height * maxW) / width);
-                                width = maxW;
-                              }
-                              canvas.width = width;
-                              canvas.height = height;
-                              const ctx = canvas.getContext('2d');
-                              ctx.drawImage(img, 0, 0, width, height);
-                              resolve(canvas.toDataURL('image/jpeg', 0.7));
-                            };
-                            img.src = e.target.result;
-                          };
-                          reader.readAsDataURL(file);
-                        }));
-                        const results = await Promise.all(readers);
-                        const currentImages = newProd.images?.length > 0 ? newProd.images : (newProd.image ? [{ url: newProd.image, color: '' }] : []);
-                        const newImages = [...currentImages, ...results.map(url => ({ url, color: '' }))];
-                        setNewProd({ ...newProd, images: newImages, image: newImages[0]?.url || '' });
-                        e.target.value = null;
+
+                        try {
+                          const results = await Promise.all(
+                            files.map(compressProductImage)
+                          );
+
+                          const currentImages = newProd.images?.length > 0
+                            ? newProd.images
+                            : (newProd.image
+                                ? [{ url: newProd.image, color: '' }]
+                                : []);
+
+                          const newImages = [
+                            ...currentImages,
+                            ...results.map(url => ({ url, color: '' }))
+                          ];
+
+                          setNewProd({
+                            ...newProd,
+                            images: newImages,
+                            image: newImages[0]?.url || ''
+                          });
+                        } catch (error) {
+                          showToast(error.message || "Image upload failed.");
+                        } finally {
+                          input.value = null;
+                        }
                       }}
                       className="d-none"
                     />

@@ -135,6 +135,7 @@ class PhonePeService
                 'merchantOrderId' => $merchantOrderId,
                 'status' => $response->status(),
                 'error' => $err,
+                'content_type' => $response->header('Content-Type'),
             ]);
             $msg = $err['message'] ?? $err['code'] ?? 'PhonePe payment initiation failed.';
             throw new RuntimeException($msg);

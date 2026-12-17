@@ -7,6 +7,7 @@ use App\Models\MeeshoProduct;
 use Illuminate\Http\Request;
 use Illuminate\Support\Str;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Validation\ValidationException;
 
 class ProductController extends Controller
 {
@@ -25,6 +26,49 @@ class ProductController extends Controller
             }
         }
         return $imageString;
+    }
+
+
+    private function validateBase64ImageSizes(Request $request)
+    {
+        $maxBytes = 5 * 1024 * 1024;
+
+        $checkImage = function ($value, $field) use ($maxBytes) {
+            if (!is_string($value) || !Str::startsWith($value, 'data:image')) {
+                return;
+            }
+
+            if (!preg_match('/^data:image\/[a-zA-Z0-9.+-]+;base64,(.*)$/s', $value, $matches)) {
+                throw ValidationException::withMessages([
+                    $field => 'Invalid image data. Please upload a valid image.',
+                ]);
+            }
+
+            $decoded = base64_decode($matches[1], true);
+
+            if ($decoded === false) {
+                throw ValidationException::withMessages([
+                    $field => 'Invalid image encoding. Please upload the image again.',
+                ]);
+            }
+
+            if (strlen($decoded) > $maxBytes) {
+                throw ValidationException::withMessages([
+                    $field => 'Each product image must be 5 MB or smaller.',
+                ]);
+            }
+        };
+
+        $checkImage($request->input('image'), 'image');
+
+        $images = $request->input('images', []);
+
+        if (is_array($images)) {
+            foreach ($images as $index => $item) {
+                $url = is_array($item) ? ($item['url'] ?? null) : $item;
+                $checkImage($url, "images.$index");
+            }
+        }
     }
 
     public function index(Request $request)
@@ -72,6 +116,8 @@ class ProductController extends Controller
 
     public function store(Request $request)
     {
+        $this->validateBase64ImageSizes($request);
+
         $validated = $request->validate([
             'store_id'        => 'nullable|integer',
             'category_id'     => 'nullable|integer',
@@ -173,6 +219,8 @@ class ProductController extends Controller
     public function update(Request $request, $id)
     {
         $product = Product::findOrFail($id);
+
+        $this->validateBase64ImageSizes($request);
 
         $validated = $request->validate([
             'category_id' => 'nullable|exists:categories,id',

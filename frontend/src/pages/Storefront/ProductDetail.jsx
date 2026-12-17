@@ -24,6 +24,9 @@ export default function ProductDetail({ storeData, products }) {
   const getBasePath = () => {
     const p = window.location.pathname;
     if (p.startsWith('/store/')) return `/store/${p.split('/')[2]}`;
+    if (['cocoamiora.com', 'www.cocoamiora.com'].includes(window.location.hostname)) {
+      return '/store/amiora';
+    }
     return '/storefront';
   };
   const basePath = getBasePath();

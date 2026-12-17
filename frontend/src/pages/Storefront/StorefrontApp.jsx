@@ -372,6 +372,9 @@ if (!foundStore) {
   const getBasePath = () => {
     const p = window.location.pathname;
     if (p.startsWith('/store/')) return `/store/${p.split('/')[2]}`;
+    if (['cocoamiora.com', 'www.cocoamiora.com'].includes(window.location.hostname)) {
+      return '/store/amiora';
+    }
     return '/storefront';
   };
   const basePath = getBasePath();
@@ -382,8 +385,9 @@ if (!foundStore) {
         <StorefrontCartProvider storeId={storeData.id}>
           <Suspense fallback={<div className="storefront-loading"><div className="spinner" /></div>}>
             <Routes>
+              <Route path="/" element={<Navigate to={basePath} replace />} />
               <Route
-                path="/"
+                path={basePath}
                 element={<StorefrontLayout storeData={storeData} categories={storeCategories} products={storeProducts} loading={loading} />}
               >
                 <Route

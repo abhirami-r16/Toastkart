@@ -34,7 +34,7 @@ export default function PaymentGateway() {
   const [phonePeError, setPhonePeError] = useState('');
 
   const syncVerifiedOrderToLocal = (verifiedOrder) => {
-    if (!verifiedOrder) return;
+    if (!verifiedOrder || String(verifiedOrder.payment_status || '').toUpperCase() !== 'PAID') return;
     try {
       const existing = JSON.parse(localStorage.getItem('aureum_owner_orders') || '[]');
       const orderNum = verifiedOrder.order_number || `#ORD-${1000 + Number(verifiedOrder.id)}`;
@@ -56,7 +56,7 @@ export default function PaymentGateway() {
         status: verifiedOrder.status || 'Pending',
         payment_method: verifiedOrder.payment_method || 'phonepe',
         payment_gateway: verifiedOrder.payment_gateway || 'PhonePe',
-        payment_status: verifiedOrder.payment_status || 'PAID',
+        payment_status: verifiedOrder.payment_status,
         phonepe_transaction_id: verifiedOrder.phonepe_transaction_id || null,
         merchant_order_id: verifiedOrder.merchant_order_id || null,
         date: verifiedOrder.created_at || new Date().toISOString(),
@@ -74,7 +74,11 @@ export default function PaymentGateway() {
       const { default: api } = await import('../../api/axios');
       const res = await api.get(`/payments/phonepe/status/${encodeURIComponent(merchantOrderId)}`);
       setPhonePeResult(res.data);
-      if (String(res.data?.payment_status || '').toUpperCase() === 'PAID') {
+      if (
+        res.data?.success === true &&
+        String(res.data?.payment_status || '').toUpperCase() === 'PAID' &&
+        String(res.data?.order?.payment_status || '').toUpperCase() === 'PAID'
+      ) {
         syncVerifiedOrderToLocal(res.data.order);
         clearCart();
       }
@@ -132,6 +136,14 @@ export default function PaymentGateway() {
 
   if (phonePeOrderParam && isCocoAmiora) {
     const statusUpper = String(phonePeResult?.payment_status || '').toUpperCase();
+    const isVerifiedPaid =
+      phonePeResult?.success === true &&
+      statusUpper === 'PAID' &&
+      String(phonePeResult?.order?.payment_status || '').toUpperCase() === 'PAID';
+    const isPending =
+      statusUpper === 'PENDING' ||
+      (statusUpper === 'PAID' && !isVerifiedPaid) ||
+      (!phonePeResult && Boolean(phonePeOrderParam));
     const orderObj = phonePeResult?.order;
     const orderNum = phonePeResult?.order_number || orderObj?.order_number || (orderIdParam ? `#ORD-${1000 + Number(orderIdParam)}` : '');
     const amountDisplay = Number(phonePeResult?.amount || orderObj?.total_amount || 0).toFixed(2);
@@ -149,7 +161,7 @@ export default function PaymentGateway() {
                     Please wait while we confirm your payment status securely with PhonePe...
                   </p>
                 </>
-              ) : statusUpper === 'PAID' ? (
+              ) : isVerifiedPaid ? (
                 <>
                   <div className="mb-3 d-flex justify-content-center">
                     <div className="bg-success text-white rounded-circle d-flex align-items-center justify-content-center" style={{ width: 64, height: 64 }}>
@@ -195,7 +207,7 @@ export default function PaymentGateway() {
                     </button>
                   </div>
                 </>
-              ) : statusUpper === 'PENDING' ? (
+              ) : isPending ? (
                 <>
                   <div className="mb-3 d-flex justify-content-center">
                     <div className="bg-warning-subtle text-warning rounded-circle d-flex align-items-center justify-content-center" style={{ width: 64, height: 64 }}>

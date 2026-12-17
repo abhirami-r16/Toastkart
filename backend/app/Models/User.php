@@ -107,6 +107,19 @@ class User extends Authenticatable
 
         $activeSub = $this->activeSubscription()->first();
 
+        // An authorized AutoPay mandate can belong to a separate pending
+        // subscription while the user's existing trial/paid access continues.
+        $autopaySub = $this->subscriptions()
+            ->where('autopay_enabled', true)
+            ->whereNotNull('razorpay_subscription_id')
+            ->where(function ($q) {
+                $q->whereNull('billing_status')
+                    ->orWhereNotIn('billing_status', ['cancelled', 'failed']);
+            })
+            ->whereIn('status', ['pending', 'active'])
+            ->latest('id')
+            ->first();
+
         if ($activeSub) {
             $status = $activeSub->subscription_status ?: $activeSub->status;
             $isTrial = $status === 'trial';
@@ -131,7 +144,7 @@ class User extends Authenticatable
                 'trial_remaining_seconds' => $isTrial && $trialEnd ? max(0, now()->diffInSeconds($trialEnd, false)) : 0,
                 'subscription_start_at' => !$isTrial ? ($activeSub->subscription_start_at ?? $activeSub->start_date)?->toIso8601String() : null,
                 'subscription_ends_at' => !$isTrial ? $subEnd?->toIso8601String() : null,
-                'autopay_enabled' => (bool) $activeSub->autopay_enabled,
+                'autopay_enabled' => (bool) ($activeSub->autopay_enabled || $autopaySub),
             ];
         }
 
@@ -159,7 +172,7 @@ class User extends Authenticatable
             'trial_remaining_seconds' => 0,
             'subscription_start_at' => $latest?->subscription_start_at?->toIso8601String(),
             'subscription_ends_at' => ($latest?->subscription_ends_at ?? $latest?->expiry_date)?->toIso8601String(),
-            'autopay_enabled' => false,
+            'autopay_enabled' => (bool) $autopaySub,
         ];
     }
 
