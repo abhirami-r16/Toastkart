@@ -82,47 +82,36 @@ export default function StorefrontApp({ subdomain }) {
 const findMatchingStore = (stores) => {
   if (!Array.isArray(stores)) return null;
 
-  const cleanSub = String(subdomain || '')
-    .toLowerCase()
-    .replace(/[^a-z0-9]/g, '');
+  const normalize = value =>
+    String(value || '').toLowerCase().replace(/[^a-z0-9]/g, '');
 
-  if (tenantId) {
-    const byId = stores.find(
-      s => String(s.id) === String(tenantId)
-    );
-
-    if (byId) return byId;
+  // Prefer the exact URL slug. This avoids collisions between stores
+  // that share the same subdomain.
+  const requestedSlug = normalize(slug);
+  if (requestedSlug) {
+    const bySlug = stores.find(s => normalize(s.slug) === requestedSlug);
+    if (bySlug) return bySlug;
   }
 
-  return stores.find(s => {
-    const sSub = String(s.subdomain || '')
-      .toLowerCase()
-      .replace(/[^a-z0-9]/g, '');
-
-    const sSlug = String(s.slug || '')
-      .toLowerCase()
-      .replace(/[^a-z0-9]/g, '');
-
-    const sName = String(s.name || '')
-      .toLowerCase()
-      .replace(/[^a-z0-9]/g, '');
-
-    return (
-      sSub === cleanSub ||
-      sSlug === cleanSub ||
-      sName === cleanSub ||
-      (sName && cleanSub && (
-        sName.includes(cleanSub) || cleanSub.includes(sName)
-      )) ||
-      (sSub && cleanSub && (
-        sSub.includes(cleanSub) || cleanSub.includes(sSub)
-      ))
+  const requestedSubdomain = normalize(subdomain);
+  if (requestedSubdomain) {
+    const bySubdomain = stores.find(
+      s => normalize(s.subdomain) === requestedSubdomain
     );
-  }) || null;
+    if (bySubdomain) return bySubdomain;
+  }
+
+  if (tenantId && /^\d+$/.test(String(tenantId))) {
+    return stores.find(s => String(s.id) === String(tenantId)) || null;
+  }
+
+  return null;
 };
 
-// 4️⃣ Try backend stores first
-foundStore = findMatchingStore(allStores);
+// 4️⃣ Keep the direct API result; use matching only as fallback
+if (!foundStore) {
+  foundStore = findMatchingStore(allStores);
+}
 
 // 5️⃣ If backend does not contain this store, check localStorage
 if (!foundStore) {
@@ -385,9 +374,7 @@ if (!foundStore) {
         <StorefrontCartProvider storeId={storeData.id}>
           <Suspense fallback={<div className="storefront-loading"><div className="spinner" /></div>}>
             <Routes>
-              <Route path="/" element={<Navigate to={basePath} replace />} />
               <Route
-                path={basePath}
                 element={<StorefrontLayout storeData={storeData} categories={storeCategories} products={storeProducts} loading={loading} />}
               >
                 <Route
