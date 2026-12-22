@@ -1,0 +1,13 @@
+# Environment files and secrets
+frontend/.env
+frontend/.env.*
+backend/indiapost.txt
+backend/meta configuration id.txt
+backend/shopify secrets.txt
+
+# IDE files
+.idea/
+.vscode/
+
+# Dependencies
+**/node_modules/

@@ -5,6 +5,7 @@ import useSEO from '../hooks/useSEO';
 import { Eye, EyeOff } from 'lucide-react';
 import ToastKartLogo from '../components/ToastKartLogo';
 import { GoogleLogin } from '@react-oauth/google';
+import { isNativeApp, nativeGoogleSignIn } from '../utils/nativeGoogleAuth';
 
 const goslotRegisterStyles = `
   .goslot-login-bg {
@@ -221,6 +222,27 @@ export default function Register() {
 
   const handleGoogleError = () => {
     setError('Google Registration Failed');
+  };
+  const handleNativeGoogleLogin = async () => {
+    setLoading(true);
+    setError('');
+
+    try {
+      const { idToken } = await nativeGoogleSignIn();
+
+      await handleGoogleSuccess({
+        credential: idToken,
+      });
+    } catch (err) {
+      if (err?.code === 'USER_CANCELLED') {
+        return;
+      }
+
+      console.error('Native Google registration failed:', err);
+      setError(err?.message || 'Google registration failed. Please try again.');
+    } finally {
+      setLoading(false);
+    }
   };
 
   const confirmGoogleLogin = async () => {
@@ -452,11 +474,22 @@ export default function Register() {
               <div className="goslot-divider">OR</div>
 
               <div className="d-flex justify-content-center">
-                <GoogleLogin
-                  onSuccess={handleGoogleSuccess}
-                  onError={handleGoogleError}
-                  useOneTap={false}
-                />
+                {isNativeApp() ? (
+                  <button
+                    type="button"
+                    className="goslot-btn-google"
+                    onClick={handleNativeGoogleLogin}
+                    disabled={loading}
+                  >
+                    {loading ? 'Connecting to Google...' : 'Continue with Google'}
+                  </button>
+                ) : (
+                  <GoogleLogin
+                    onSuccess={handleGoogleSuccess}
+                    onError={handleGoogleError}
+                    useOneTap={false}
+                  />
+                )}
               </div>
 
               <div className="text-center mt-4 pt-3 border-top">

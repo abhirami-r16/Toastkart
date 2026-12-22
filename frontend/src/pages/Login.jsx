@@ -5,6 +5,7 @@ import { useAuth } from '../context/AuthContext';
 import useSEO from '../hooks/useSEO';
 import ToastKartLogo from '../components/ToastKartLogo';
 import { GoogleLogin } from '@react-oauth/google';
+import { isNativeApp, nativeGoogleSignIn } from '../utils/nativeGoogleAuth';
 import { Eye, EyeOff } from 'lucide-react';
 
 const goslotLoginStyles = `
@@ -111,12 +112,24 @@ const goslotLoginStyles = `
     display: flex;
     align-items: center;
     justify-content: center;
-    gap: 0.5rem;
+    gap: 0.65rem;
   }
 
   .goslot-btn-google:hover {
     background: #f9f9f9;
     border-color: #ccc;
+  }
+
+  .goslot-btn-google:disabled {
+    opacity: 0.65;
+    cursor: not-allowed;
+  }
+
+  .goslot-google-icon {
+    width: 20px;
+    height: 20px;
+    flex-shrink: 0;
+    display: block;
   }
 
   .goslot-divider {
@@ -144,7 +157,6 @@ const goslotLoginStyles = `
     margin-left: 1em;
   }
 
-  /* Overrides for white login theme */
   .goslot-login-bg h1,
   .goslot-login-bg h2,
   .goslot-login-bg h3,
@@ -173,7 +185,6 @@ const goslotLoginStyles = `
     border-color: #e0e0e0 !important;
   }
 
-  /* Mobile Responsiveness */
   @media (max-width: 575px) {
     .goslot-login-card {
       padding: 2rem 1.5rem;
@@ -207,12 +218,16 @@ export default function Login() {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
+
   const [newPassword, setNewPassword] = useState('');
   const [showNewPassword, setShowNewPassword] = useState(false);
+
   const [confirmPassword, setConfirmPassword] = useState('');
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
+
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
+
   const [isForgotPassword, setIsForgotPassword] = useState(false);
   const [googleCredential, setGoogleCredential] = useState(null);
   const [googleAccountInfo, setGoogleAccountInfo] = useState(null);
@@ -223,6 +238,38 @@ export default function Login() {
     description: 'Access your centralized merchant dashboard',
   });
 
+  // INTERNET CONNECTION CHECK
+
+  const getOfflineMessage = () => {
+    return 'No Internet Connection. Please check your internet connection and try again.';
+  };
+
+  const checkInternetConnection = async () => {
+    const controller = new AbortController();
+    let timeoutId;
+
+    try {
+      timeoutId = setTimeout(() => controller.abort(), 5000);
+
+      await fetch('https://www.google.com/generate_204', {
+        method: 'GET',
+        mode: 'no-cors',
+        cache: 'no-store',
+        credentials: 'omit',
+        signal: controller.signal,
+      });
+
+      return true;
+    } catch (err) {
+      setError(getOfflineMessage());
+      return false;
+    } finally {
+      if (timeoutId) clearTimeout(timeoutId);
+    }
+  };
+
+  // JWT DECODER
+
   const decodeJwt = (token) => {
     try {
       return JSON.parse(atob(token.split('.')[1]));
@@ -231,13 +278,20 @@ export default function Login() {
     }
   };
 
+  // GOOGLE LOGIN SUCCESS
+
   const handleGoogleSuccess = async (credentialResponse) => {
+    const internetAvailable = await checkInternetConnection();
+
+    if (!internetAvailable) return;
+
     if (!credentialResponse?.credential) {
       setError('Google authentication token was not received.');
       return;
     }
-    
+
     const decoded = decodeJwt(credentialResponse.credential);
+
     if (decoded) {
       setGoogleAccountInfo(decoded);
       setGoogleCredential(credentialResponse.credential);
@@ -247,51 +301,119 @@ export default function Login() {
     }
   };
 
+  // CONFIRM GOOGLE LOGIN
+
   const confirmGoogleLogin = async () => {
     if (!googleCredential) return;
+
     setLoading(true);
     setError('');
+
     try {
+      const internetAvailable = await checkInternetConnection();
+
+      if (!internetAvailable) return;
+
       const res = await googleLogin(googleCredential);
+
       if (res.success) {
         const loggedUser = res.user;
-        const isBypass = Boolean(
-          loggedUser?.subscription_bypass ||
-          (loggedUser?.email && loggedUser.email.toLowerCase().trim() === 'emvithaofficial@gmail.com')
-        );
-        const isAdmin = loggedUser?.role === 'admin' || loggedUser?.email === 'admin@gmail.com';
-        const hasActiveSub = Boolean(
-          isBypass ||
-          isAdmin ||
-          loggedUser?.has_active_subscription ||
-          loggedUser?.active_subscription ||
-          loggedUser?.activeSubscription
-        );
+
+        const isAdmin =
+          loggedUser?.role === 'admin' ||
+          loggedUser?.email === 'admin@gmail.com';
 
         if (isAdmin) {
-          navigate('/admin/dashboard');
+          navigate('/admin/dashboard', { replace: true });
         } else {
-          navigate('/owner/dashboard');
+          navigate('/owner/dashboard', { replace: true });
         }
       } else {
-        setError(res.message || 'Google login failed');
+        setError(res.message || 'Google login failed. Please try again.');
       }
     } catch (err) {
       console.error('Google login failed:', err);
-      setError('Google authentication failed. Please try again.');
+
+      const internetAvailable = await checkInternetConnection();
+
+      if (!internetAvailable) {
+        setError(getOfflineMessage());
+      } else {
+        setError('Google authentication failed. Please try again.');
+      }
     } finally {
       setLoading(false);
     }
   };
 
-  const handleGoogleError = () => {
-    setError('Google Login Failed');
+  // WEB GOOGLE LOGIN ERROR
+
+  const handleGoogleError = async () => {
+    const internetAvailable = await checkInternetConnection();
+
+    if (!internetAvailable) {
+      setError(getOfflineMessage());
+    } else {
+      setError('Google Login Failed. Please try again.');
+    }
+
     setLoading(false);
   };
+
+  // NATIVE ANDROID GOOGLE LOGIN
+
+  const handleNativeGoogleLogin = async () => {
+    setLoading(true);
+    setError('');
+
+    try {
+      const internetAvailable = await checkInternetConnection();
+
+      if (!internetAvailable) return;
+
+      const { idToken } = await nativeGoogleSignIn();
+
+      const internetAvailableAfterLogin =
+        await checkInternetConnection();
+
+      if (!internetAvailableAfterLogin) return;
+
+      if (!idToken) {
+        setError('Google authentication token was not received.');
+        return;
+      }
+
+      await handleGoogleSuccess({
+        credential: idToken,
+      });
+    } catch (err) {
+      if (err?.code === 'USER_CANCELLED') return;
+
+      console.error('Native Google login failed:', err);
+
+      const internetAvailable = await checkInternetConnection();
+
+      if (!internetAvailable) {
+        setError(getOfflineMessage());
+      } else {
+        setError(
+          'Google Sign-In failed. Please try again or use email login.'
+        );
+      }
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  // UPDATE PASSWORD
 
   const handleUpdatePassword = async (e) => {
     e.preventDefault();
     setError('');
+
+    const internetAvailable = await checkInternetConnection();
+
+    if (!internetAvailable) return;
 
     const emailRegex = /^[a-zA-Z0-9._%+-]+@gmail\.com$/;
 
@@ -307,20 +429,38 @@ export default function Login() {
 
     setLoading(true);
 
-    const res = await updatePassword(email, newPassword);
+    try {
+      const res = await updatePassword(email, newPassword);
 
-    setLoading(false);
+      if (res.success) {
+        setResetSent(true);
+      } else {
+        setError(res.message || 'Password update failed. Please try again.');
+      }
+    } catch (err) {
+      console.error('Password update failed:', err);
 
-    if (res.success) {
-      setResetSent(true);
-    } else {
-      setError(res.message);
+      const internetAvailable = await checkInternetConnection();
+
+      if (!internetAvailable) {
+        setError(getOfflineMessage());
+      } else {
+        setError('Password update failed. Please try again.');
+      }
+    } finally {
+      setLoading(false);
     }
   };
+
+  // EMAIL LOGIN
 
   const handleSubmit = async (e) => {
     e.preventDefault();
     setError('');
+
+    const internetAvailable = await checkInternetConnection();
+
+    if (!internetAvailable) return;
 
     const emailRegex = /^[a-zA-Z0-9._%+-]+@gmail\.com$/;
 
@@ -331,45 +471,79 @@ export default function Login() {
 
     setLoading(true);
 
-    const res = await login(email, password);
+    try {
+      const res = await login(email, password);
 
-    if (res.success) {
-      const loggedUser = res.user;
-      const isBypass = Boolean(
-        loggedUser?.subscription_bypass ||
-        (loggedUser?.email && loggedUser.email.toLowerCase().trim() === 'emvithaofficial@gmail.com') ||
-        email.toLowerCase().trim() === 'emvithaofficial@gmail.com'
-      );
-      const isAdmin = loggedUser?.role === 'admin' || loggedUser?.email === 'admin@gmail.com' || email.toLowerCase().trim() === 'admin@gmail.com';
-      const hasActiveSub = Boolean(
-        isBypass ||
-        isAdmin ||
-        loggedUser?.has_active_subscription ||
-        loggedUser?.active_subscription ||
-        loggedUser?.activeSubscription
-      );
+      if (res.success) {
+        const loggedUser = res.user;
 
-      if (isAdmin) {
-        navigate('/admin/dashboard');
+        const isAdmin =
+          loggedUser?.role === 'admin' ||
+          loggedUser?.email === 'admin@gmail.com' ||
+          email.toLowerCase().trim() === 'admin@gmail.com';
+
+        if (isAdmin) {
+          navigate('/admin/dashboard', { replace: true });
+        } else {
+          navigate('/owner/dashboard', { replace: true });
+        }
       } else {
-        navigate('/owner/dashboard');
+        setError(
+          res.message ||
+          'Authentication failed. Please verify your credentials.'
+        );
       }
-    } else {
-      setError(
-        res.message ||
-        'Authentication failed. Please verify your credentials.'
-      );
-    }
+    } catch (err) {
+      console.error('Email login failed:', err);
 
-    setLoading(false);
+      const internetAvailable = await checkInternetConnection();
+
+      if (!internetAvailable) {
+        setError(getOfflineMessage());
+      } else {
+        setError('Authentication failed. Please try again.');
+      }
+    } finally {
+      setLoading(false);
+    }
   };
+
+  // GOOGLE LOGO
+
+  const GoogleIcon = () => (
+    <svg
+      className="goslot-google-icon"
+      viewBox="0 0 48 48"
+      aria-hidden="true"
+    >
+      <path
+        fill="#4285F4"
+        d="M43.6 24.5c0-1.4-.1-2.8-.4-4.1H24v7.8h11a9.4 9.4 0 0 1-4.1 6.2v5.1h6.6c3.9-3.6 6.1-8.9 6.1-15z"
+      />
+      <path
+        fill="#34A853"
+        d="M24 44c5.5 0 10.1-1.8 13.5-4.8l-6.6-5.1c-1.8 1.2-4.1 2-6.9 2-5.3 0-9.8-3.6-11.4-8.4H5.8v5.3A20 20 0 0 0 24 44z"
+      />
+      <path
+        fill="#FBBC05"
+        d="M12.6 27.7a12 12 0 0 1 0-7.4V15H5.8a20 20 0 0 0 0 18z"
+      />
+      <path
+        fill="#EA4335"
+        d="M24 11.9c3 0 5.7 1 7.8 3.1l5.9-5.9C34.1 5.8 29.5 4 24 4A20 20 0 0 0 5.8 15l6.8 5.3c1.6-4.8 6.1-8.4 11.4-8.4z"
+      />
+    </svg>
+  );
+
+  // RENDER
 
   return (
     <div className="goslot-login-bg">
+
       <style dangerouslySetInnerHTML={{ __html: goslotLoginStyles }} />
 
-      {/* Top Navigation */}
       <nav className="goslot-nav container-xl mx-auto">
+
         <div
           className="d-flex align-items-center gap-2 cursor-pointer"
           onClick={() => navigate('/')}
@@ -378,45 +552,24 @@ export default function Login() {
         </div>
 
         <div className="goslot-nav-links">
-          <a href="/" className="text-decoration-none text-dark">
-            Home
-          </a>
-
-          <a
-            href="/#features"
-            className="text-decoration-none text-dark"
-          >
-            Features
-          </a>
-
-          <a
-            href="/portfolio"
-            className="text-decoration-none text-dark"
-          >
-            Portfolio
-          </a>
-
-          <a
-            href="/#about"
-            className="text-decoration-none text-dark"
-          >
-            About
-          </a>
+          <a href="/" className="text-decoration-none text-dark">Home</a>
+          <a href="/#features" className="text-decoration-none text-dark">Features</a>
+          <a href="/portfolio" className="text-decoration-none text-dark">Portfolio</a>
+          <a href="/#about" className="text-decoration-none text-dark">About</a>
         </div>
 
         <button
           onClick={() => navigate('/register')}
           className="d-none d-sm-block goslot-btn-green"
-          style={{
-            width: 'auto',
-            padding: '0.5rem 1.5rem',
-          }}
+          style={{ width: 'auto', padding: '0.5rem 1.5rem' }}
         >
           Get Started
         </button>
+
       </nav>
 
       <div className="d-flex align-items-center justify-content-center px-3">
+
         <div className="goslot-login-card">
 
           <div className="text-center mb-4 pb-2">
@@ -424,9 +577,7 @@ export default function Login() {
               className="fw-bold text-dark mb-2 fs-3"
               style={{ letterSpacing: '-0.5px' }}
             >
-              {isForgotPassword
-                ? 'Reset Password'
-                : 'Login into Toastkart'}
+              {isForgotPassword ? 'Reset Password' : 'Login into Toastkart'}
             </h1>
 
             <p className="text-muted fs-6 mb-0">
@@ -443,16 +594,37 @@ export default function Login() {
           )}
 
           {googleAccountInfo ? (
+
             <div className="text-center pt-2 pb-4">
+
               <h5 className="mb-3 fw-bold">Continue with Google</h5>
+
               <div className="mb-4">
-                <img src={googleAccountInfo.picture} alt="Profile" className="rounded-circle mb-2" style={{width: '60px', height: '60px'}} onError={(e) => e.target.style.display='none'} />
-                <p className="mb-0 fw-semibold">{googleAccountInfo.name}</p>
-                <p className="text-muted fs-7 mb-0">{googleAccountInfo.email}</p>
+
+                <img
+                  src={googleAccountInfo.picture}
+                  alt="Profile"
+                  className="rounded-circle mb-2"
+                  style={{ width: '60px', height: '60px' }}
+                  onError={(e) => {
+                    e.target.style.display = 'none';
+                  }}
+                />
+
+                <p className="mb-0 fw-semibold">
+                  {googleAccountInfo.name}
+                </p>
+
+                <p className="text-muted fs-7 mb-0">
+                  {googleAccountInfo.email}
+                </p>
+
               </div>
+
               <p className="fs-7 text-muted mb-4">
                 This Google account will be used to sign in to Toastkart.
               </p>
+
               <button
                 type="button"
                 className="goslot-btn-green w-100 mb-3"
@@ -461,6 +633,7 @@ export default function Login() {
               >
                 {loading ? 'Continuing...' : 'Continue'}
               </button>
+
               <button
                 type="button"
                 className="btn btn-link text-decoration-none text-muted p-0 fs-7"
@@ -472,10 +645,15 @@ export default function Login() {
               >
                 Cancel
               </button>
+
             </div>
+
           ) : isForgotPassword ? (
+
             resetSent ? (
+
               <div className="text-center pt-2">
+
                 <div className="alert alert-success py-3 px-3 fs-6 mb-4 rounded-3 text-start">
                   Your password for <strong>{email}</strong> has been updated successfully.
                 </div>
@@ -494,14 +672,15 @@ export default function Login() {
                 >
                   Back to login
                 </button>
-              </div>
-            ) : (
-              <form onSubmit={handleUpdatePassword}>
-                <div className="mb-3">
-                  <label className="goslot-label">
-                    EMAIL ADDRESS
-                  </label>
 
+              </div>
+
+            ) : (
+
+              <form onSubmit={handleUpdatePassword}>
+
+                <div className="mb-3">
+                  <label className="goslot-label">EMAIL ADDRESS</label>
                   <input
                     type="email"
                     className="goslot-input"
@@ -512,9 +691,7 @@ export default function Login() {
                 </div>
 
                 <div className="mb-3">
-                  <label className="goslot-label">
-                    NEW PASSWORD
-                  </label>
+                  <label className="goslot-label">NEW PASSWORD</label>
 
                   <div className="position-relative">
                     <input
@@ -525,6 +702,7 @@ export default function Login() {
                       value={newPassword}
                       onChange={(e) => setNewPassword(e.target.value)}
                     />
+
                     <button
                       type="button"
                       className="position-absolute border-0 bg-transparent d-flex align-items-center justify-content-center"
@@ -546,9 +724,7 @@ export default function Login() {
                 </div>
 
                 <div className="mb-4">
-                  <label className="goslot-label">
-                    RE-ENTER PASSWORD
-                  </label>
+                  <label className="goslot-label">RE-ENTER PASSWORD</label>
 
                   <div className="position-relative">
                     <input
@@ -559,6 +735,7 @@ export default function Login() {
                       value={confirmPassword}
                       onChange={(e) => setConfirmPassword(e.target.value)}
                     />
+
                     <button
                       type="button"
                       className="position-absolute border-0 bg-transparent d-flex align-items-center justify-content-center"
@@ -584,9 +761,7 @@ export default function Login() {
                   className="goslot-btn-green mb-3"
                   disabled={loading}
                 >
-                  {loading
-                    ? 'Updating...'
-                    : 'Update Password'}
+                  {loading ? 'Updating...' : 'Update Password'}
                 </button>
 
                 <div className="text-center">
@@ -601,16 +776,17 @@ export default function Login() {
                     Cancel
                   </button>
                 </div>
+
               </form>
+
             )
+
           ) : (
+
             <form onSubmit={handleSubmit}>
 
               <div className="mb-3">
-                <label className="goslot-label">
-                  EMAIL ADDRESS
-                </label>
-
+                <label className="goslot-label">EMAIL ADDRESS</label>
                 <input
                   type="email"
                   className="goslot-input"
@@ -621,9 +797,7 @@ export default function Login() {
               </div>
 
               <div className="mb-4">
-                <label className="goslot-label">
-                  PASSWORD
-                </label>
+                <label className="goslot-label">PASSWORD</label>
 
                 <div className="position-relative">
                   <input
@@ -634,6 +808,7 @@ export default function Login() {
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
                   />
+
                   <button
                     type="button"
                     className="position-absolute border-0 bg-transparent d-flex align-items-center justify-content-center"
@@ -655,6 +830,7 @@ export default function Login() {
               </div>
 
               <div className="d-flex align-items-center justify-content-between mb-4">
+
                 <label className="d-flex align-items-center gap-2 cursor-pointer text-muted fs-7">
                   <input
                     type="checkbox"
@@ -664,7 +840,6 @@ export default function Login() {
                       accentColor: '#FF5722',
                     }}
                   />
-
                   <span>Keep me logged in</span>
                 </label>
 
@@ -673,12 +848,14 @@ export default function Login() {
                   onClick={(e) => {
                     e.preventDefault();
                     setIsForgotPassword(true);
+                    setError('');
                   }}
                   className="text-decoration-none fs-7 fw-semibold"
                   style={{ color: '#FF5722' }}
                 >
                   Forgot password?
                 </a>
+
               </div>
 
               <button
@@ -686,22 +863,44 @@ export default function Login() {
                 className="goslot-btn-green mb-2"
                 disabled={loading}
               >
-                {loading
-                  ? 'Logging in...'
-                  : 'Log in to dashboard'}
+                {loading ? 'Logging in...' : 'Log in to dashboard'}
               </button>
 
-              <div className="goslot-divider">
-                OR
-              </div>
+              <div className="goslot-divider">OR</div>
 
-              {/* Google Login */}
+              {/* GOOGLE LOGIN WITH LOGO */}
+
               <div className="d-flex justify-content-center">
-                <GoogleLogin
-                  onSuccess={handleGoogleSuccess}
-                  onError={handleGoogleError}
-                  useOneTap={false}
-                />
+
+                {isNativeApp() ? (
+
+                  <button
+                    type="button"
+                    className="goslot-btn-google"
+                    onClick={handleNativeGoogleLogin}
+                    disabled={loading}
+                  >
+                    {!loading && <GoogleIcon />}
+
+                    {loading
+                      ? 'Connecting to Google...'
+                      : 'Continue with Google'}
+                  </button>
+
+                ) : (
+
+                  <GoogleLogin
+                    onSuccess={handleGoogleSuccess}
+                    onError={handleGoogleError}
+                    useOneTap={false}
+                    text="continue_with"
+                    shape="pill"
+                    theme="outline"
+                    size="large"
+                  />
+
+                )}
+
               </div>
 
               <div className="text-center mt-4 pt-3 border-top">
@@ -719,11 +918,13 @@ export default function Login() {
               </div>
 
             </form>
+
           )}
 
         </div>
+
       </div>
+
     </div>
   );
 }
-
